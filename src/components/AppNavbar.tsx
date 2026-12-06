@@ -1,5 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { Compass, Heart, LogOut, Code2, BarChart3, ArrowLeft } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Compass,
+  Images,
+  BarChart3,
+  LogOut,
+  ArrowLeft,
+  Map as MapIcon,
+  LayoutGrid,
+  Pencil,
+  Check,
+  Download
+} from 'lucide-react';
+import { BrandMark } from './summaryIcons';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 
 interface VisitStats {
   visitedCount: number;
@@ -30,189 +43,382 @@ export interface PassportDesktopHeaderProps {
   eyebrowLabel?: string;
   visitedCount: number;
   totalCount: number;
+  visitedSuffix?: string;
+  editableSubtitle?: boolean;
   onBack?: () => void;
   backTitle?: string;
   onSelectExplorador: () => void;
   onSelectRecuerdos?: () => void;
   onSelectReportes?: () => void;
   onLogout?: () => void;
+  viewMode?: 'map' | 'grid';
+  onViewModeChange?: (mode: 'map' | 'grid') => void;
+  userName?: string;
 }
 
+const TRAVELER_SUBTITLE_STORAGE_KEY = 'pasaporte_family_subtitle_v1';
+
+/**
+ * Cabecera unificada (Desktop + Móvil) y barra de navegación inferior móvil
+ * para todas las vistas autenticadas del sistema.
+ */
 export const PassportDesktopHeader: React.FC<PassportDesktopHeaderProps> = ({
   activeTab,
   sectionTitle = 'Explorador Nacional',
   eyebrowLabel = 'Pasaporte Colombia',
   visitedCount,
   totalCount,
+  visitedSuffix,
+  editableSubtitle = false,
   onBack,
   backTitle = 'Volver al mapa nacional',
   onSelectExplorador,
   onSelectRecuerdos,
   onSelectReportes,
-  onLogout
+  onLogout,
+  viewMode,
+  onViewModeChange,
+  userName
 }) => {
   const TitleTag = activeTab === 'explorador' ? 'h1' : 'p';
+  const showViewToggle = Boolean(viewMode && onViewModeChange);
+  const { canInstall, isPrompting, promptInstall } = usePwaInstall();
+
+  const defaultSubtitle = userName?.trim() || 'Familia viajera';
+  const [travelerSubtitle, setTravelerSubtitle] = useState<string>(() => {
+    if (typeof window === 'undefined') return defaultSubtitle;
+    try {
+      const saved = localStorage.getItem(TRAVELER_SUBTITLE_STORAGE_KEY);
+      return saved && saved.trim().length > 0 ? saved.trim() : defaultSubtitle;
+    } catch {
+      return defaultSubtitle;
+    }
+  });
+  const [isEditingSubtitle, setIsEditingSubtitle] = useState(false);
+  const [draftSubtitle, setDraftSubtitle] = useState(travelerSubtitle);
+  const subtitleInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isEditingSubtitle) {
+      subtitleInputRef.current?.focus();
+      subtitleInputRef.current?.select();
+    }
+  }, [isEditingSubtitle]);
+
+  const commitSubtitle = () => {
+    const cleaned = draftSubtitle.trim() || defaultSubtitle;
+    setTravelerSubtitle(cleaned);
+    setDraftSubtitle(cleaned);
+    setIsEditingSubtitle(false);
+    try {
+      localStorage.setItem(TRAVELER_SUBTITLE_STORAGE_KEY, cleaned);
+    } catch {
+      /* ignorar si storage no está disponible */
+    }
+  };
+
+  const navItems = [
+    {
+      id: 'explorador' as const,
+      label: 'Explorador',
+      icon: Compass,
+      onClick: onSelectExplorador,
+      buttonId: activeTab === 'explorador' ? 'country-nav-explorer-btn' : 'nav-country-btn'
+    },
+    ...(onSelectRecuerdos
+      ? [
+          {
+            id: 'recuerdos' as const,
+            label: 'Recuerdos',
+            icon: Images,
+            onClick: onSelectRecuerdos,
+            buttonId: activeTab === 'explorador' ? 'country-nav-recuerdos-btn' : 'nav-profile-btn'
+          }
+        ]
+      : []),
+    ...(onSelectReportes
+      ? [
+          {
+            id: 'reportes' as const,
+            label: 'Reportes',
+            icon: BarChart3,
+            onClick: onSelectReportes,
+            buttonId: activeTab === 'explorador' ? 'country-nav-reportes-btn' : 'nav-reports-btn'
+          }
+        ]
+      : [])
+  ];
 
   return (
-    <header className="hidden md:block w-full bg-white/85 dark:bg-[#1E2228]/90 backdrop-blur-md border-b border-rose-100 dark:border-zinc-800 flex-shrink-0 z-40 px-4 md:px-6 transition-colors">
-      <div className="w-full h-[60px] grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-        {/* Izquierda: Volver o Bandera + Eyebrow X/Y visitados + Título */}
-        <div className="flex items-center gap-2.5 min-w-0 justify-self-start">
-          {onBack ? (
-            <button
-              id="back-to-country-desktop-btn"
-              type="button"
-              onClick={onBack}
-              className="p-1.5 bg-white dark:bg-[#282D35] rounded-full shadow-xs hover:bg-rose-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 hover:text-accent-primary transition-colors border border-[#FFE4EA] dark:border-zinc-700 cursor-pointer flex-shrink-0"
-              title={backTitle}
-              aria-label={backTitle}
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          ) : (
-            <span className="text-lg leading-none flex-shrink-0" aria-hidden="true">
-              🇨🇴
-            </span>
-          )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="text-[10px] lg:text-[11px] font-bold text-accent-primary tracking-wider uppercase leading-tight">
-                {eyebrowLabel}
-              </span>
-              <span
-                style={{
-                  backgroundColor: 'var(--color-accent-light)',
-                  color: 'var(--color-accent)'
-                }}
-                className="text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap leading-none tabular-nums"
+    <>
+      <header className="sticky top-0 z-40 w-full bg-[var(--bg-canvas)]/95 backdrop-blur-md border-b border-[var(--border-subtle)] flex-shrink-0 transition-colors">
+        <div className="w-full max-w-[1560px] mx-auto h-15 md:h-[64px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
+          {/* Izquierda: Pasaporte / Volver + Título + Subtítulo editable + Badge de progreso */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 justify-self-start">
+            {onBack ? (
+              <button
+                id="back-to-country-desktop-btn"
+                type="button"
+                onClick={onBack}
+                className="w-9 h-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] flex items-center justify-center flex-shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+                title={backTitle}
+                aria-label={backTitle}
               >
-                {visitedCount}/{totalCount} visitados
-              </span>
+                <ArrowLeft className="w-4 h-4" strokeWidth={1.85} aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSelectExplorador}
+                className="w-10 h-10 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center flex-shrink-0 cursor-pointer hover:border-[var(--color-accent)] transition-all shadow-2xs"
+                aria-label="Ir al Explorador Nacional"
+              >
+                <BrandMark className="w-6 h-6" />
+              </button>
+            )}
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <TitleTag className="text-[15px] sm:text-[17px] font-bold tracking-tight text-[var(--text-primary)] truncate leading-tight">
+                  {sectionTitle}
+                </TitleTag>
+                <span className="font-mono-data text-[11px] font-medium px-2.5 py-0.5 rounded-full accent-feedback-badge whitespace-nowrap leading-snug">
+                  {visitedCount}/{totalCount}
+                  {visitedSuffix ? ` ${visitedSuffix}` : ''}
+                </span>
+              </div>
+
+              {editableSubtitle ? (
+                <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                  {isEditingSubtitle ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        commitSubtitle();
+                      }}
+                      className="flex items-center gap-1"
+                    >
+                      <input
+                        ref={subtitleInputRef}
+                        type="text"
+                        maxLength={36}
+                        value={draftSubtitle}
+                        onChange={(e) => setDraftSubtitle(e.target.value)}
+                        onBlur={commitSubtitle}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            setDraftSubtitle(travelerSubtitle);
+                            setIsEditingSubtitle(false);
+                          }
+                        }}
+                        aria-label="Editar nombre de familia o viajero"
+                        className="h-5 px-2 rounded-md bg-[var(--bg-surface)] border border-[var(--color-accent)] text-xs font-medium text-[var(--text-primary)] focus:outline-none w-36 sm:w-44"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Guardar nombre"
+                        className="w-5 h-5 rounded-md bg-[var(--color-accent)] text-[var(--color-on-accent)] flex items-center justify-center cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftSubtitle(travelerSubtitle);
+                        setIsEditingSubtitle(true);
+                      }}
+                      title="Haz clic para personalizar el nombre de tu familia o viajero"
+                      className="group inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-accent-readable transition-colors cursor-pointer max-w-[180px] sm:max-w-[230px] truncate"
+                    >
+                      <span className="truncate">{travelerSubtitle}</span>
+                      <Pencil
+                        className="w-3 h-3 text-[var(--text-muted)] group-hover:text-accent-readable flex-shrink-0 transition-colors"
+                        strokeWidth={1.8}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <span className="block font-mono-data text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)] truncate mt-0.5">
+                  {eyebrowLabel}
+                </span>
+              )}
             </div>
-            <TitleTag className="text-sm font-bold text-slate-800 dark:text-zinc-100 truncate leading-tight mt-0.5">
-              {sectionTitle}
-            </TitleTag>
+          </div>
+
+          {/* Centro (Desktop >= md): Navegación principal limpia tipo pill */}
+          <nav
+            className="hidden md:flex items-center gap-1 p-1 rounded-full bg-[var(--bg-surface-2)]/85 border border-[var(--border-subtle)] justify-self-center"
+            aria-label="Navegación principal"
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  id={item.buttonId}
+                  type="button"
+                  onClick={item.onClick}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`px-4 py-1.5 rounded-full text-[13px] font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] ${
+                    isActive
+                      ? 'bg-[var(--color-accent-light)] text-[var(--text-primary)] shadow-2xs border border-[var(--color-accent)]/60'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/75 border border-transparent'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      isActive ? 'text-accent-readable' : 'text-[var(--text-muted)]'
+                    }`}
+                    strokeWidth={1.85}
+                    aria-hidden="true"
+                  />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Derecha: Control opcional Mapa | Cuadrícula + Salir */}
+          <div className="flex items-center justify-end gap-2 justify-self-end flex-shrink-0">
+            {showViewToggle && viewMode && onViewModeChange && (
+              <div
+                role="group"
+                aria-label="Modo de visualización"
+                className="inline-flex items-center p-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
+              >
+                <button
+                  id="header-view-mode-map-btn"
+                  type="button"
+                  aria-pressed={viewMode === 'map'}
+                  onClick={() => onViewModeChange('map')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    viewMode === 'map'
+                      ? 'bg-[var(--color-accent-light)] text-accent-readable border border-[var(--color-accent-soft)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                  }`}
+                  title="Vista de mapa interactivo"
+                >
+                  <MapIcon
+                    className={`w-3.5 h-3.5 ${
+                      viewMode === 'map' ? 'text-accent-readable' : ''
+                    }`}
+                    strokeWidth={1.85}
+                    aria-hidden="true"
+                  />
+                  <span className="hidden sm:inline">Mapa</span>
+                </button>
+                <button
+                  id="header-view-mode-grid-btn"
+                  type="button"
+                  aria-pressed={viewMode === 'grid'}
+                  onClick={() => onViewModeChange('grid')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    viewMode === 'grid'
+                      ? 'bg-[var(--color-accent-light)] text-accent-readable border border-[var(--color-accent-soft)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                  }`}
+                  title="Vista de cuadrícula"
+                >
+                  <LayoutGrid
+                    className={`w-3.5 h-3.5 ${
+                      viewMode === 'grid' ? 'text-accent-readable' : ''
+                    }`}
+                    strokeWidth={1.85}
+                    aria-hidden="true"
+                  />
+                  <span className="hidden sm:inline">Cuadrícula</span>
+                </button>
+              </div>
+            )}
+
+            {!editableSubtitle && userName && (
+              <span
+                className="hidden xl:inline-block max-w-[130px] truncate text-xs font-medium text-[var(--text-secondary)] px-2"
+                title={userName}
+              >
+                {userName}
+              </span>
+            )}
+
+            {canInstall && (
+              <button
+                id="header-pwa-install-btn"
+                type="button"
+                disabled={isPrompting}
+                onClick={() => void promptInstall()}
+                className="h-9 px-3 sm:px-3.5 rounded-full bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] hover:border-[var(--color-accent)] text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors disabled:opacity-60"
+                title="Instalar Pasaporte de Viajes como aplicación"
+                aria-label="Instalar aplicación"
+              >
+                <Download
+                  className="w-3.5 h-3.5 flex-shrink-0 text-accent-readable"
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">Instalar app</span>
+              </button>
+            )}
+
+            {onLogout && (
+              <button
+                id={activeTab === 'explorador' ? 'header-logout-btn' : 'nav-logout-btn'}
+                type="button"
+                onClick={onLogout}
+                className="h-9 px-3 sm:px-3.5 rounded-full bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--color-danger)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                title="Cerrar sesión"
+                aria-label="Cerrar sesión"
+              >
+                <LogOut className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                <span className="hidden sm:inline">Salir</span>
+              </button>
+            )}
           </div>
         </div>
+      </header>
 
-        {/* Centro: Píldora con Explorador / Recuerdos / Reportes */}
-        <nav
-          className="justify-self-center bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md rounded-full p-1 border border-gray-200/80 dark:border-zinc-800 shadow-sm flex items-center gap-1 transition-colors"
-          aria-label="Navegación principal"
-        >
-          <button
-            id={activeTab === 'explorador' ? 'country-nav-explorer-btn' : 'nav-country-btn'}
-            type="button"
-            onClick={onSelectExplorador}
-            style={
-              activeTab === 'explorador'
-                ? { backgroundColor: 'var(--color-accent)', color: '#ffffff' }
-                : undefined
-            }
-            className={`shrink-0 whitespace-nowrap px-3 lg:px-4 py-1.5 rounded-full text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeTab === 'explorador'
-                ? 'text-white shadow-sm'
-                : 'text-slate-600 dark:text-zinc-300 hover:text-accent-primary dark:hover:text-zinc-100 hover:bg-rose-50 dark:hover:bg-zinc-800'
-            }`}
-            title="Explorador Nacional"
-            aria-label="Explorador"
-          >
-            <Compass
-              className={`w-3.5 h-3.5 flex-shrink-0 ${
-                activeTab === 'explorador' ? 'text-white' : ''
-              }`}
-            />
-            <span className="hidden lg:inline">Explorador</span>
-          </button>
-
-          {onSelectRecuerdos && (
-            <button
-              id={activeTab === 'explorador' ? 'country-nav-recuerdos-btn' : 'nav-profile-btn'}
-              type="button"
-              onClick={onSelectRecuerdos}
-              style={
-                activeTab === 'recuerdos'
-                  ? { backgroundColor: 'var(--color-accent)', color: '#ffffff' }
-                  : undefined
-              }
-              className={`shrink-0 whitespace-nowrap px-3 lg:px-4 py-1.5 rounded-full text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                activeTab === 'recuerdos'
-                  ? 'text-white shadow-sm'
-                  : 'text-slate-600 dark:text-zinc-300 hover:text-accent-primary dark:hover:text-zinc-100 hover:bg-rose-50 dark:hover:bg-zinc-800'
-              }`}
-              title="Muro de Recuerdos - Familia Palacio"
-              aria-label="Recuerdos"
-            >
-              <Heart
-                className="w-3.5 h-3.5 flex-shrink-0"
-                style={
-                  activeTab === 'recuerdos'
-                    ? { fill: '#ffffff', color: '#ffffff' }
-                    : { fill: 'var(--color-accent)', color: 'var(--color-accent)' }
-                }
-              />
-              <span className="hidden lg:inline">Recuerdos</span>
-            </button>
-          )}
-
-          {onSelectReportes && (
-            <button
-              id={activeTab === 'explorador' ? 'country-nav-reportes-btn' : 'nav-reports-btn'}
-              type="button"
-              onClick={onSelectReportes}
-              style={
-                activeTab === 'reportes'
-                  ? { backgroundColor: 'var(--color-accent)', color: '#ffffff' }
-                  : undefined
-              }
-              className={`shrink-0 whitespace-nowrap px-3 lg:px-4 py-1.5 rounded-full text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                activeTab === 'reportes'
-                  ? 'text-white shadow-sm'
-                  : 'text-slate-600 dark:text-zinc-300 hover:text-accent-primary dark:hover:text-zinc-100 hover:bg-rose-50 dark:hover:bg-zinc-800'
-              }`}
-              title="Reportes & Métricas de Viaje"
-              aria-label="Reportes"
-            >
-              <BarChart3
-                className="w-3.5 h-3.5 flex-shrink-0"
-                style={
-                  activeTab === 'reportes'
-                    ? { color: '#ffffff' }
-                    : { color: 'var(--color-accent)' }
-                }
-              />
-              <span className="hidden lg:inline">Reportes</span>
-            </button>
-          )}
-        </nav>
-
-        {/* Derecha: Botón Salir */}
-        <div className="flex items-center justify-end justify-self-end">
-          {onLogout && (
-            <button
-              id={activeTab === 'explorador' ? 'header-logout-btn' : 'nav-logout-btn'}
-              type="button"
-              onClick={onLogout}
-              className="flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 bg-white dark:bg-[#282D35] border border-gray-200 dark:border-zinc-700 hover:bg-rose-50 dark:hover:bg-zinc-800 flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
-              title="Cerrar sesión"
-            >
-              <LogOut className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 flex-shrink-0" />
-              <span>Salir</span>
-            </button>
-          )}
+      {/* Navegación inferior fija para móvil (< 768px) con áreas táctiles >= 44px */}
+      <nav
+        aria-label="Navegación principal móvil"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--bg-surface)]/95 backdrop-blur-md border-t border-[var(--border-subtle)] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="grid grid-cols-3 gap-1 max-w-md mx-auto">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                aria-current={isActive ? 'page' : undefined}
+                className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-[var(--color-accent-light)] text-accent-readable'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon className="w-4 h-4" strokeWidth={1.85} aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-      </div>
-    </header>
+      </nav>
+    </>
   );
 };
 
 interface AppNavbarProps {
-  currentRoute: string; // 'login' | 'explorador' | 'regional' | 'municipality' | '/municipio/:id' | '/recuerdos'
+  currentRoute: string;
   onNavigate: (route: string) => void;
   isAuthenticated: boolean;
   onLogout: () => void;
-  onOpenArchitecture: () => void;
-  isArchitectureOpen?: boolean;
+  userName?: string;
 }
 
 export const AppNavbar: React.FC<AppNavbarProps> = ({
@@ -220,8 +426,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   onNavigate,
   isAuthenticated,
   onLogout,
-  onOpenArchitecture,
-  isArchitectureOpen = false
+  userName
 }) => {
   const [visitStats, setVisitStats] = useState<VisitStats>(() => cachedVisitStats);
 
@@ -244,201 +449,32 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     return null;
   }
 
-  const isCountryActive =
-    currentRoute === 'explorador' ||
-    currentRoute === 'country' ||
-    currentRoute === '/explorador' ||
-    currentRoute.startsWith('/departamento') ||
-    currentRoute === 'regional';
+  const isRecuerdosActive = currentRoute === 'recuerdos' || currentRoute === '/recuerdos';
+  const isReportesActive = currentRoute === 'reportes' || currentRoute === '/reportes';
 
-  const isRecuerdosActive =
-    currentRoute === 'recuerdos' ||
-    currentRoute === '/recuerdos';
-
-  const isReportesActive =
-    currentRoute === 'reportes' ||
-    currentRoute === '/reportes';
-
-  const isArchitectureActive =
-    isArchitectureOpen ||
-    currentRoute === 'architecture' ||
-    currentRoute === '/arquitectura';
-
-  const desktopActiveTab: 'explorador' | 'recuerdos' | 'reportes' | 'other' = isCountryActive
-    ? 'explorador'
-    : isRecuerdosActive
+  const activeTab: 'explorador' | 'recuerdos' | 'reportes' | 'other' = isRecuerdosActive
     ? 'recuerdos'
     : isReportesActive
-    ? 'reportes'
-    : 'other';
+      ? 'reportes'
+      : 'other';
 
-  const desktopTitle = isRecuerdosActive
+  const sectionTitle = isRecuerdosActive
     ? 'Muro de Recuerdos'
     : isReportesActive
-    ? 'Reportes Globales'
-    : 'Bitácora Municipal';
+      ? 'Reportes y Métricas'
+      : 'Bitácora Municipal';
 
   return (
-    <>
-      {/* Encabezado unificado para Tablet/Escritorio (>= 768 px) */}
-      <div className="hidden md:block sticky top-0 z-40 w-full">
-        <PassportDesktopHeader
-          activeTab={desktopActiveTab}
-          sectionTitle={desktopTitle}
-          visitedCount={visitStats.visitedCount}
-          totalCount={visitStats.totalCount}
-          onSelectExplorador={() => onNavigate('explorador')}
-          onSelectRecuerdos={() => onNavigate('/recuerdos')}
-          onSelectReportes={() => onNavigate('/reportes')}
-          onLogout={onLogout}
-        />
-      </div>
-
-      {/* Móvil (< 768 px): se mantiene sin cambios */}
-      <header className="md:hidden w-full px-2 pt-2 flex flex-col items-center sticky top-2 z-40 pointer-events-none">
-        {/* Fila Superior (Barra de Utilidades en Móvil): Título a la izquierda y Botón Salir al extremo superior derecho */}
-        <div className="sm:hidden w-full max-w-sm flex items-center justify-between px-2 pb-1.5 pointer-events-auto">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-xs font-bold text-slate-800 dark:text-zinc-100 flex items-center gap-1">
-              🇨🇴 Pasaporte Colombia
-            </span>
-          </div>
-          {isAuthenticated && (
-            <button
-              id="nav-logout-mobile-btn"
-              type="button"
-              onClick={onLogout}
-              className="shrink-0 whitespace-nowrap px-2.5 py-1 text-xs font-medium text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-zinc-800 rounded-full transition-all flex items-center gap-1 cursor-pointer"
-              title="Cerrar sesión"
-            >
-              <LogOut className="w-3.5 h-3.5 flex-shrink-0 text-rose-500" />
-              <span>Salir</span>
-            </button>
-          )}
-        </div>
-
-        {/* Fila de Navegación Principal: Cápsula horizontal exclusivamente para las tres secciones principales */}
-        <nav
-          className="pointer-events-auto bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md rounded-full p-1 shadow-md sm:shadow-sm border border-gray-100 dark:border-zinc-800 flex items-center justify-between sm:justify-start gap-1 sm:gap-2 w-full max-w-sm sm:max-w-fit mx-auto transition-colors"
-          aria-label="Navegación principal"
-        >
-          <div className="grid grid-cols-3 gap-1 w-full sm:w-auto sm:flex sm:items-center sm:gap-1.5">
-            {/* Explorador / Mapa País */}
-            <button
-              id="nav-country-btn"
-              type="button"
-              onClick={() => onNavigate('explorador')}
-              style={
-                isCountryActive
-                  ? { backgroundColor: 'var(--color-accent)', borderColor: 'var(--color-accent-soft)' }
-                  : undefined
-              }
-              className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                isCountryActive
-                  ? 'text-white shadow-md'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-accent-primary dark:hover:text-zinc-100 hover:bg-slate-50 dark:hover:bg-zinc-800'
-              }`}
-              title="Explorador Nacional"
-            >
-              <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-              <span>Explorador</span>
-            </button>
-
-            {/* Familia Palacio (Muro de Recuerdos) - Activo en /recuerdos */}
-            {isAuthenticated && (
-              <button
-                id="nav-profile-btn"
-                type="button"
-                onClick={() => onNavigate('/recuerdos')}
-                style={
-                  isRecuerdosActive
-                    ? { backgroundColor: 'var(--color-accent)', borderColor: 'var(--color-accent-soft)' }
-                    : undefined
-                }
-                className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                  isRecuerdosActive
-                    ? 'text-white shadow-md'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-accent-primary dark:hover:text-zinc-100 hover:bg-slate-50 dark:hover:bg-zinc-800'
-                }`}
-                title="Muro de Recuerdos - Familia Palacio"
-              >
-                <Heart
-                  className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0"
-                  style={
-                    isRecuerdosActive
-                      ? { fill: '#ffffff', color: '#ffffff' }
-                      : { fill: 'var(--color-accent)', color: 'var(--color-accent)' }
-                  }
-                />
-                <span>Recuerdos</span>
-              </button>
-            )}
-
-            {/* Reportes & Métricas de Viaje - Activo en /reportes */}
-            {isAuthenticated && (
-              <button
-                id="nav-reports-btn"
-                type="button"
-                onClick={() => onNavigate('/reportes')}
-                style={
-                  isReportesActive
-                    ? { backgroundColor: 'var(--color-accent)', borderColor: 'var(--color-accent-soft)' }
-                    : undefined
-                }
-                className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                  isReportesActive
-                    ? 'text-white shadow-md'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-accent-primary dark:hover:text-zinc-100 hover:bg-slate-50 dark:hover:bg-zinc-800'
-                }`}
-                title="Reportes & Métricas de Viaje"
-              >
-                <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-                <span>Reportes</span>
-              </button>
-            )}
-
-            {/* Architecture & Code Review Modal - Oculto en pantallas móviles (< sm) con hidden sm:flex */}
-            <button
-              id="nav-architecture-btn"
-              type="button"
-              onClick={onOpenArchitecture}
-              style={
-                isArchitectureActive
-                  ? {
-                      color: 'var(--color-accent)',
-                      backgroundColor: 'var(--color-accent-light)',
-                      borderColor: 'var(--color-accent-soft)'
-                    }
-                  : undefined
-              }
-              className={`hidden sm:flex items-center gap-1.5 shrink-0 whitespace-nowrap px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full transition-all cursor-pointer ${
-                isArchitectureActive
-                  ? 'border shadow-sm'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-accent-primary dark:hover:text-zinc-100 hover:bg-slate-50 dark:hover:bg-zinc-800 border border-transparent'
-              }`}
-              title="Ver Arquitectura .NET 10, EF Core, Pinia y CI/CD"
-            >
-              <Code2 className="w-3.5 h-3.5 flex-shrink-0" />
-              <span>Arquitectura</span>
-            </button>
-          </div>
-
-          {/* Salir en rango sm (< md) */}
-          {isAuthenticated && (
-            <button
-              id="nav-logout-btn"
-              type="button"
-              onClick={onLogout}
-              className="hidden sm:flex shrink-0 whitespace-nowrap ml-2 px-3 py-2 text-xs sm:text-sm font-medium text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-zinc-800 rounded-full transition-all items-center gap-1 cursor-pointer"
-              title="Cerrar sesión"
-            >
-              <LogOut className="w-3.5 h-3.5 flex-shrink-0 text-rose-500" />
-              <span>Salir</span>
-            </button>
-          )}
-        </nav>
-      </header>
-    </>
+    <PassportDesktopHeader
+      activeTab={activeTab}
+      sectionTitle={sectionTitle}
+      visitedCount={visitStats.visitedCount}
+      totalCount={visitStats.totalCount}
+      onSelectExplorador={() => onNavigate('explorador')}
+      onSelectRecuerdos={() => onNavigate('/recuerdos')}
+      onSelectReportes={() => onNavigate('/reportes')}
+      onLogout={onLogout}
+      userName={userName}
+    />
   );
 };
-

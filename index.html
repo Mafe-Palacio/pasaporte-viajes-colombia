@@ -3,20 +3,50 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pasaporte de Viajes &amp; Bitácora Familiar</title>
-    <meta name="description" content="Plataforma de pasaporte de viajes y bitácora familiar por Colombia con mapas interactivos, centroides vectoriales, gamificación con sellos virtuales y registro multiviaje." />
-    <meta property="og:title" content="Pasaporte de Viajes &amp; Bitácora Familiar" />
-    <meta property="og:description" content="Plataforma de pasaporte de viajes y bitácora familiar por Colombia con mapas interactivos, centroides vectoriales, gamificación con sellos virtuales y registro multiviaje." />
+    <title>Pasaporte de Viajes Colombia — Bitácora Territorial</title>
+    <meta name="theme-color" content="#2D0C15" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Pasaporte" />
+    <meta
+      name="description"
+      content="Bitácora digital y pasaporte de viajes por los 32 departamentos y 1.122 municipios de Colombia: mapa interactivo, múltiples visitas, gastos, clima histórico y muro de recuerdos."
+    />
+    <meta property="og:title" content="Pasaporte de Viajes Colombia — Bitácora Territorial" />
+    <meta
+      property="og:description"
+      content="Documenta tus viajes por Colombia con mapa interactivo, registro multivisita, control financiero por categorías y recuerdos fotográficos."
+    />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Special+Elite&family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('theme-mode') || localStorage.getItem('theme_mode');
+          var isDark = saved ? saved === 'dark' : false;
+          document.documentElement.classList.toggle('dark', isDark);
+        } catch (e) {
+          document.documentElement.classList.remove('dark');
+        }
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Marcellus&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Nunito:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Special+Elite&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
   </head>
-  <body class="min-h-screen bg-[#FDF8F7] text-slate-800 antialiased selection:bg-[#FFBDC9] selection:text-[#F44566]">
+  <body class="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

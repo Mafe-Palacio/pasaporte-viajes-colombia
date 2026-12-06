@@ -2,34 +2,146 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Google Sans Flex', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Marcellus', 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-passport: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+  --font-editorial: 'Marcellus', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-stamp: 'Special Elite', 'IBM Plex Mono', monospace;
 }
 
+/* ───────────────────────── Tokens Semánticos: Modo Claro Editorial (Beige Crema + Rosa Pastel) ───────────────────────── */
 :root {
-  --color-accent: #F44566;
-  --color-accent-soft: rgba(244, 69, 102, 0.2);
-  --color-accent-light: rgba(244, 69, 102, 0.08);
-  --color-accent-hover: #E03757;
-  --color-accent-readable: #F44566;
+  color-scheme: light;
 
-  /* Aliases for total application backward-compatibility */
+  --bg-canvas: #F8F4ED;
+  --bg-surface: #FDFBF7;
+  --bg-surface-2: #F4EFE6;
+  --bg-surface-hover: #EDE5D8;
+  --bg-elevated: #FAF7F2;
+
+  --border-subtle: #E5DDD0;
+  --border-strong: #D4C8B6;
+
+  --text-primary: #2C1E1B;
+  --text-secondary: #5C4942;
+  --text-muted: #826E64;
+
+  /* Acento dinámico calibrado para modo claro (Rosa Pastel #EFA3B5 por defecto) */
+  --color-accent: #EFA3B5;
+  --color-accent-fill: #EFA3B5;
+  --color-on-accent: #3A1420;
+  --color-accent-soft: rgba(239, 163, 181, 0.34);
+  --color-accent-light: rgba(239, 163, 181, 0.18);
+  --color-accent-hover: #E58FA4;
+  --color-accent-readable: #9F425B;
+
+  /* Semánticos de dominio */
+  --color-home: #2E6F64;
+  --color-home-tint: rgba(46, 111, 100, 0.12);
+  --color-home-border: rgba(46, 111, 100, 0.34);
+
+  --color-success: #15803D;
+  --color-success-tint: rgba(21, 128, 61, 0.1);
+
+  --color-warning: #B45309;
+  --color-warning-tint: rgba(180, 83, 9, 0.1);
+
+  --color-danger: #B91C1C;
+  --color-danger-tint: rgba(185, 28, 28, 0.09);
+  --color-danger-border: rgba(185, 28, 28, 0.26);
+
+  /* Aliases retrocompatibles */
   --accent-primary: var(--color-accent);
   --accent-soft: var(--color-accent-soft);
   --accent-light: var(--color-accent-light);
   --accent-border: var(--color-accent-soft);
   --accent-hover: var(--color-accent-hover);
-  --accent-ring: var(--color-accent-soft);
+  --accent-ring: rgba(239, 163, 181, 0.42);
+
+  /* Cartografía clásica beige */
+  --map-canvas: #F5F0E6;
+  --map-neighbor-fill: #EBE4D6;
+  --map-neighbor-stroke: #DCD3C2;
+  --map-pending-fill: #DFD7C8;
+  --map-pending-stroke: #B5A48B;
+  --map-label-color: #4A3B32;
+  --map-sea-color: #8F7E68;
+
+  /* Hoja física del pasaporte abierto */
+  --passport-paper-bg: #F4EFE6;
+  --passport-paper-card: #FAF7F2;
+  --passport-paper-border: #DCD3C4;
+  --passport-ink: #2C1E1B;
+  --passport-rule: #3B2428;
 }
 
-html.dark,
-body.dark,
-#app.dark {
+/* ───────────────────────── Tokens Semánticos: Modo Oscuro (Atlas Nocturno Slate) ───────────────────────── */
+/* Definido solo en html.dark para que los acentos dinámicos aplicados en documentElement.style nunca sean opacados por body/#app */
+html.dark {
   color-scheme: dark;
+
+  --bg-canvas: #0F1419;
+  --bg-surface: #161D25;
+  --bg-surface-2: #1D2631;
+  --bg-surface-hover: #25303E;
+  --bg-elevated: #1B232D;
+
+  --border-subtle: #273240;
+  --border-strong: #39475A;
+
+  --text-primary: #F3EFE9;
+  --text-secondary: #B4B8C2;
+  --text-muted: #86919E;
+
+  /* Acento pastel calibrado para modo oscuro (Rosa Pastel #EFA3B5 por defecto) */
+  --color-accent: #EFA3B5;
+  --color-accent-fill: #EFA3B5;
+  --color-on-accent: #240D15;
+  --color-accent-soft: rgba(239, 163, 181, 0.28);
+  --color-accent-light: rgba(239, 163, 181, 0.15);
+  --color-accent-hover: #F5B8C6;
+  --color-accent-readable: #F6BCC9;
+
+  --color-home: #5EEAD4;
+  --color-home-tint: rgba(94, 234, 212, 0.13);
+  --color-home-border: rgba(94, 234, 212, 0.34);
+
+  --color-success: #86EFAC;
+  --color-success-tint: rgba(134, 239, 172, 0.13);
+
+  --color-warning: #FDE68A;
+  --color-warning-tint: rgba(253, 230, 138, 0.13);
+
+  --color-danger: #FCA5A5;
+  --color-danger-tint: rgba(252, 165, 165, 0.12);
+  --color-danger-border: rgba(252, 165, 165, 0.3);
+
+  --map-canvas: #131A22;
+  --map-neighbor-fill: #18212B;
+  --map-neighbor-stroke: #24303E;
+  --map-pending-fill: #242F3D;
+  --map-pending-stroke: #495769;
+  --map-label-color: #DCE1E8;
+  --map-sea-color: #6B7B8F;
+
+  --passport-paper-bg: #171E27;
+  --passport-paper-card: #1D2631;
+  --passport-paper-border: #2C3747;
+  --passport-ink: #F3EFE9;
+  --passport-rule: #C5A059;
 }
 
 @layer base {
   html,
-  body,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   button,
   input,
   select,
@@ -37,180 +149,166 @@ body.dark,
     font-family: var(--font-sans);
   }
 
-  body {
-    font-optical-sizing: auto;
-    -webkit-font-smoothing: antialiased;
+  ::selection {
+    background-color: var(--color-accent-soft);
+    color: var(--text-primary);
   }
 }
 
-/* Dynamic Accent Utilities mapped to CSS variables */
-.bg-accent {
-  background-color: var(--color-accent) !important;
-}
-.text-accent {
-  color: var(--color-accent) !important;
-}
-.border-accent {
-  border-color: var(--color-accent) !important;
-}
-.border-accent-soft {
-  border-color: var(--color-accent-soft) !important;
-}
-.bg-accent-soft {
-  background-color: var(--color-accent-soft) !important;
-}
-.bg-accent-light {
-  background-color: var(--color-accent-light) !important;
-}
-.ring-accent {
-  --tw-ring-color: var(--color-accent) !important;
+/* ───────────────────────── Tipografía & Utilidades Semánticas ───────────────────────── */
+.font-display {
+  font-family: var(--font-display);
 }
 
-.bg-accent-primary {
-  background-color: var(--color-accent) !important;
+.font-mono-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
-.text-accent-primary {
-  color: var(--color-accent) !important;
+
+.font-stamp {
+  font-family: var(--font-stamp);
 }
-.border-accent-primary {
-  border-color: var(--color-accent) !important;
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+}
+
+.surface-card-interactive {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-elevated);
+}
+
+.input-field {
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-radius: 0.75rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.input-field::placeholder {
+  color: var(--text-muted);
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-light);
+}
+
+.btn-accent {
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  transition: filter 150ms ease, transform 150ms ease, opacity 150ms ease;
+}
+
+.btn-accent:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.btn-accent:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-secondary {
+  background-color: var(--bg-surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
 }
 
 .accent-feedback-badge {
-  background-color: var(--color-accent-light, color-mix(in srgb, var(--color-accent) 12%, transparent));
-  color: var(--color-accent-readable, var(--color-accent));
-  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
+  background-color: var(--color-accent-light);
+  color: var(--color-accent-readable);
+  border: 1px solid var(--color-accent-soft);
 }
 
-html.dark .accent-feedback-badge,
-.dark .accent-feedback-badge {
-  background-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
-  color: var(--color-accent);
-  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+.home-badge {
+  background-color: var(--color-home-tint);
+  color: var(--color-home);
+  border: 1px solid var(--color-home-border);
 }
 
 .text-accent-readable {
-  color: var(--color-accent-readable, var(--color-accent));
-}
-
-html.dark .text-accent-readable,
-.dark .text-accent-readable {
-  color: var(--color-accent);
+  color: var(--color-accent-readable);
 }
 
 .bg-accent-soft-tint {
-  background-color: var(--color-accent-light, color-mix(in srgb, var(--color-accent) 12%, transparent));
-}
-
-html.dark .bg-accent-soft-tint,
-.dark .bg-accent-soft-tint {
-  background-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  background-color: var(--color-accent-light);
 }
 
 .custom-category-badge {
   background-color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--cat-tone, var(--color-accent)) 32%, transparent);
-  color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 68%, #0f172a);
+  color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 72%, #18181b);
 }
 
 html.dark .custom-category-badge,
 .dark .custom-category-badge {
-  background-color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 20%, transparent);
-  border-color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 40%, transparent);
-  color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 72%, #f4f4f5);
+  background-color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 18%, transparent);
+  border-color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 36%, transparent);
+  color: color-mix(in srgb, var(--cat-tone, var(--color-accent)) 82%, #f1f5f9);
 }
 
-/* Automatic dynamic accent overrides for previous hardcoded color classes */
-.bg-\[\#F44566\], .hover\:bg-\[\#e03757\]:hover, .bg-rose-500 {
-  background-color: var(--color-accent) !important;
-}
-.text-\[\#F44566\], .text-rose-500, .text-rose-600 {
-  color: var(--color-accent) !important;
-}
-.border-\[\#F44566\], .border-rose-200, .border-rose-300 {
-  border-color: var(--color-accent-soft) !important;
-}
-.bg-\[\#FFF0F4\], .bg-\[\#FFF5F7\], .bg-rose-50 {
-  background-color: var(--color-accent-light) !important;
-}
-.border-\[\#FFBDC9\], .border-\[\#FAD2DA\], .border-\[\#FFE4EA\], .border-rose-100 {
-  border-color: var(--color-accent-soft) !important;
+/* Máscara suave para ilustraciones Doodle UI */
+.doodle-corner-mask {
+  mask-image: radial-gradient(ellipse 88% 88% at 75% 75%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 88% 88% at 75% 75%, #000 35%, transparent 100%);
 }
 
-/* Custom Passport Stamp Styles */
-.font-stamp {
-  font-family: 'Special Elite', 'Courier Prime', monospace;
-}
-
-/* Leaflet Map Customizations for Pastel Theme */
+/* ───────────────────────── Leaflet Map & Centroids ───────────────────────── */
 .leaflet-container {
   width: 100%;
   height: 100%;
-  background-color: #f1f5f9;
+  background-color: var(--map-canvas);
   font-family: var(--font-sans);
   z-index: 1;
 }
 
-html.dark .leaflet-container,
-.dark .leaflet-container {
-  background-color: #121417 !important;
-}
-
-/* Clean minimalist vector map background for CountryExplorer */
 #colombia-leaflet-map.leaflet-container {
-  background-color: #ffffff !important;
-}
-
-html.dark #colombia-leaflet-map.leaflet-container,
-.dark #colombia-leaflet-map.leaflet-container {
-  background-color: #1E2228 !important;
+  background-color: var(--map-canvas);
 }
 
 #colombia-leaflet-map .leaflet-interactive {
   cursor: pointer;
-  outline: none !important;
+  outline: none;
 }
 
-#colombia-leaflet-map .leaflet-control-zoom {
-  border: 1px solid var(--color-accent-soft, rgba(244, 69, 102, 0.2)) !important;
-  border-radius: 14px !important;
+.leaflet-control-zoom {
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 12px !important;
   overflow: hidden;
-  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.18) !important;
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.35) !important;
 }
 
-#colombia-leaflet-map .leaflet-control-zoom a {
-  background-color: rgba(255, 255, 255, 0.95) !important;
-  color: #334155 !important;
-  border-color: rgba(226, 232, 240, 0.8) !important;
-  width: 32px !important;
-  height: 32px !important;
-  line-height: 32px !important;
+.leaflet-control-zoom a {
+  background-color: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-subtle) !important;
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
   font-weight: 600 !important;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-#colombia-leaflet-map .leaflet-control-zoom a:hover {
-  background-color: #f8fafc !important;
-  color: var(--color-accent) !important;
-}
-
-html.dark #colombia-leaflet-map .leaflet-control-zoom,
-.dark #colombia-leaflet-map .leaflet-control-zoom {
-  border-color: #3f3f46 !important;
-  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.55) !important;
-}
-
-html.dark #colombia-leaflet-map .leaflet-control-zoom a,
-.dark #colombia-leaflet-map .leaflet-control-zoom a {
-  background-color: rgba(30, 34, 40, 0.95) !important;
-  color: #e4e4e7 !important;
-  border-color: #3f3f46 !important;
-}
-
-html.dark #colombia-leaflet-map .leaflet-control-zoom a:hover,
-.dark #colombia-leaflet-map .leaflet-control-zoom a:hover {
-  background-color: #282D35 !important;
-  color: var(--color-accent) !important;
+.leaflet-control-zoom a:hover {
+  background-color: var(--bg-surface-hover) !important;
+  color: var(--color-accent-readable) !important;
 }
 
 .dept-map-label {
@@ -223,96 +321,26 @@ html.dark #colombia-leaflet-map .leaflet-control-zoom a:hover,
 .dept-map-label-text {
   display: inline-block;
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.1;
-  color: #1e293b;
+  color: var(--text-primary);
   white-space: nowrap;
   transform: translate(-50%, -50%);
   text-shadow:
-    0 0 4px rgba(255, 255, 255, 0.96),
-    0 0 2px rgba(255, 255, 255, 0.96),
-    0 1px 2px rgba(255, 255, 255, 0.85);
+    0 0 5px var(--bg-surface),
+    0 0 3px var(--bg-surface),
+    0 1px 2px var(--bg-surface);
   user-select: none;
 }
 
-html.dark .dept-map-label-text,
-.dark .dept-map-label-text {
-  color: #f4f4f5;
-  text-shadow:
-    0 0 4px rgba(18, 20, 23, 0.96),
-    0 0 2px rgba(18, 20, 23, 0.96),
-    0 1px 2px rgba(18, 20, 23, 0.88);
-}
-
-.map-pastel-filter {
-  filter: saturate(0.7) brightness(1.05);
+.map-pastel-filter .leaflet-tile-pane {
+  filter: saturate(0.55) brightness(1.02) contrast(0.96);
 }
 
 html.dark .leaflet-tile-pane,
-.dark .leaflet-tile-pane,
-html.dark .map-pastel-filter,
-.dark .map-pastel-filter {
-  filter: invert(0.88) hue-rotate(180deg) contrast(0.95) brightness(0.9) !important;
-}
-
-/* Specific Dark Mode overrides for exact requested colors */
-.dark #app,
-html.dark #app,
-html.dark body {
-  background-color: #121417 !important;
-}
-
-.dark .dark\:bg-\[\#121417\],
-html.dark .dark\:bg-\[\#121417\] {
-  background-color: #121417 !important;
-}
-
-.dark .dark\:bg-\[\#1E2228\],
-html.dark .dark\:bg-\[\#1E2228\] {
-  background-color: #1E2228 !important;
-}
-
-.dark .dark\:bg-\[\#282D35\],
-html.dark .dark\:bg-\[\#282D35\] {
-  background-color: #282D35 !important;
-}
-
-.dark .dark\:border-zinc-800,
-.dark .dark\:border-zinc-800\/80,
-html.dark .dark\:border-zinc-800,
-html.dark .dark\:border-zinc-800\/80 {
-  border-color: rgba(39, 39, 42, 0.8) !important;
-}
-
-.dark .dark\:border-zinc-700,
-html.dark .dark\:border-zinc-700 {
-  border-color: #3f3f46 !important;
-}
-
-.dark .dark\:text-zinc-100,
-html.dark .dark\:text-zinc-100 {
-  color: #f4f4f5 !important;
-}
-
-.dark .dark\:text-zinc-150,
-html.dark .dark\:text-zinc-150 {
-  color: #ececee !important;
-}
-
-.dark .dark\:text-zinc-200,
-html.dark .dark\:text-zinc-200 {
-  color: #e4e4e7 !important;
-}
-
-.dark .dark\:hover\:bg-zinc-750:hover,
-html.dark .dark\:hover\:bg-zinc-750:hover {
-  background-color: #333842 !important;
-}
-
-.dark .dark\:text-zinc-400,
-html.dark .dark\:text-zinc-400 {
-  color: #a1a1aa !important;
+.dark .leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(180deg) saturate(0.45) contrast(0.92) brightness(0.84) !important;
 }
 
 .leaflet-marker-icon.custom-centroid-marker,
@@ -327,82 +355,64 @@ html.dark .dark\:text-zinc-400 {
   overflow: visible !important;
 }
 
-/* Base Centroid Circular Dot */
 .centroid-dot {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transform-origin: center center;
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-  will-change: transform;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
-/* Municipio / Departamento Pendiente: Fondo blanco (#ffffff) en modo claro, gris carbón (#2a2e37) en oscuro, borde sutil 1.5px */
 .centroid-dot.pending {
-  background-color: #ffffff;
-  border: 1.5px solid #CBD5E1;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  background-color: #FFFFFF;
+  border: 2.5px solid var(--color-accent-fill, var(--color-accent));
+  opacity: 1;
+  box-shadow: 0 2px 6px rgba(44, 30, 27, 0.24);
 }
 
-html.dark .centroid-dot.pending,
-.dark .centroid-dot.pending {
-  background-color: #2a2e37 !important;
-  border: 1.5px solid #475569 !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4) !important;
-}
-
-/* Municipio / Departamento Visitado / Explorado: Relleno con var(--color-accent), borde blanco puro de 2px con sombra sutil */
 .centroid-dot.visited {
-  background-color: var(--color-accent, #F44566);
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  background-color: var(--color-accent-fill, var(--color-accent));
+  border: 2px solid var(--color-accent-hover, var(--color-accent));
+  opacity: 1;
+  box-shadow:
+    0 0 0 1.5px rgba(255, 255, 255, 0.88),
+    0 2px 9px rgba(44, 30, 27, 0.3);
 }
 
 html.dark .centroid-dot.visited,
 .dark .centroid-dot.visited {
-  background-color: var(--color-accent, #F44566) !important;
-  border: 2px solid #ffffff !important;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5) !important;
+  box-shadow:
+    0 0 0 1.5px rgba(15, 20, 25, 0.78),
+    0 2px 10px rgba(0, 0, 0, 0.5);
 }
 
-/* Ciudad Hogar (Hogar): Icono de casita 🏠 o aro distintivo en color acento suave */
 .centroid-dot.home {
-  background: linear-gradient(135deg, var(--color-accent-soft, #FEA38E), var(--color-accent, #F44566));
-  border: 2px solid #ffffff;
-  box-shadow: 0 3px 12px rgba(244, 69, 102, 0.45);
-  font-size: 13px;
-  line-height: 1;
+  background-color: var(--color-home);
+  color: var(--bg-canvas);
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.38);
 }
 
-html.dark .centroid-dot.home,
-.dark .centroid-dot.home {
-  border: 2px solid #ffffff !important;
-  box-shadow: 0 3px 14px rgba(244, 69, 102, 0.6) !important;
-}
-
-/* Tamaño adaptado para nivel Municipio */
 .centroid-dot.muni-dot {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 
 .centroid-dot.muni-dot.home {
   width: 26px;
   height: 26px;
-  font-size: 14px;
 }
 
-/* Hover: Escala fluida transform: scale(1.2) sin generar cajas ni sombras rectangulares */
 .centroid-dot:hover {
-  transform: scale(1.2) !important;
+  transform: scale(1.22);
   z-index: 9999;
 }
 
-/* Tooltip limpio sin cajas oscuras ni flechas desalineadas */
 .leaflet-tooltip,
 .leaflet-popup-content-wrapper,
 .leaflet-popup-content {
@@ -410,22 +420,13 @@ html.dark .centroid-dot.home,
 }
 
 .leaflet-tooltip {
-  background: #ffffff !important;
-  color: #1e293b !important;
-  border: 1px solid #fecdd3 !important;
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong) !important;
   border-radius: 12px !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12) !important;
-  padding: 6px 10px !important;
-  font-family: var(--font-sans) !important;
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.38) !important;
+  padding: 8px 12px !important;
   font-size: 12px !important;
-}
-
-html.dark .leaflet-tooltip,
-.dark .leaflet-tooltip {
-  background: #1E2228 !important;
-  color: #f4f4f5 !important;
-  border-color: #3f3f46 !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
 }
 
 .leaflet-tooltip-top:before,
@@ -435,56 +436,315 @@ html.dark .leaflet-tooltip,
   display: none !important;
 }
 
-/* Hide scrollbar for clean horizontal pill scrolling */
+/* ───────────────────────── Scrollbars minimalistas ───────────────────────── */
 .no-scrollbar::-webkit-scrollbar {
-  display: none !important;
+  display: none;
 }
 .no-scrollbar {
-  -ms-overflow-style: none !important;
-  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-/* Compatibilidad para Firefox */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--accent-soft) #ffffff;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
-html.dark * {
-  scrollbar-color: var(--accent-soft) #18181b;
-}
-
-/* Ancho y forma de la barra */
 ::-webkit-scrollbar {
-  width: 10px;
+  width: 7px;
+  height: 7px;
 }
 
-/* Pista / Carril exterior (Cápsula blanca flotante con sombra suave) */
 ::-webkit-scrollbar-track {
-  background: #ffffff;
-  border-radius: 9999px;
-  margin: 8px 0;
-  box-shadow: inset 0 0 4px var(--accent-ring);
+  background: transparent;
 }
 
-html.dark ::-webkit-scrollbar-track {
-  background: #18181b;
-  box-shadow: inset 0 0 4px rgba(0, 0, 0, 0.4);
-}
-
-/* Indicador / Barra móvil interior (Thumb en cápsula pastel) */
 ::-webkit-scrollbar-thumb {
-  background: var(--accent-soft);
+  background: var(--border-strong);
   border-radius: 9999px;
-  border: 2px solid #ffffff; /* Margen interno para que flote dentro de la cápsula */
-  transition: background-color 0.2s ease;
 }
 
-html.dark ::-webkit-scrollbar-thumb {
-  border: 2px solid #18181b;
-}
-
-/* Estado Hover del indicador */
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-primary);
+  background: var(--color-accent-soft);
+}
+
+/* ───────────────────────── Pasaporte de Viajes (Auth 3D & Mapa Animado) ───────────────────────── */
+.font-passport {
+  font-family: var(--font-passport);
+}
+
+@keyframes colombia-map-scroll-vertical {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+.colombia-map-track {
+  animation: colombia-map-scroll-vertical 72s linear infinite;
+  will-change: transform;
+}
+
+.colombia-map-track.is-paused {
+  animation-play-state: paused;
+}
+
+/* Textura tipo cuero vinotinto/borgoña del pasaporte colombiano */
+.passport-leather {
+  background-color: #3f101f;
+  background-image:
+    radial-gradient(ellipse 90% 70% at 20% 12%, rgba(126, 36, 62, 0.42) 0%, transparent 62%),
+    radial-gradient(ellipse 80% 70% at 85% 92%, rgba(28, 5, 13, 0.7) 0%, transparent 65%),
+    linear-gradient(150deg, #52182a 0%, #431222 46%, #310b17 100%);
+  position: relative;
+}
+
+.passport-leather::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.17;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+/* Papel de seguridad crema de hoja interior de pasaporte */
+.passport-paper {
+  background-color: #f9f4ea;
+  background-image:
+    radial-gradient(circle at 80% 18%, rgba(212, 175, 55, 0.09) 0%, transparent 55%),
+    radial-gradient(circle at 18% 85%, rgba(74, 21, 37, 0.05) 0%, transparent 50%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(166, 136, 76, 0.045) 0px,
+      rgba(166, 136, 76, 0.045) 1px,
+      transparent 1px,
+      transparent 18px
+    ),
+    linear-gradient(135deg, #fcf9f2 0%, #f6efe2 55%, #f0e6d5 100%);
+}
+
+/* Dorado metálico estampado en relieve */
+.passport-gold-foil {
+  background: linear-gradient(135deg, #f7e49e 0%, #e5c158 35%, #d4af37 68%, #b68d23 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 1px rgba(18, 4, 9, 0.65));
+}
+
+.passport-gold-btn {
+  background: linear-gradient(135deg, #ebd07c 0%, #d4af37 52%, #b98f22 100%);
+  color: #240811;
+  box-shadow:
+    0 8px 20px -6px rgba(212, 175, 55, 0.45),
+    inset 0 1px 0 rgba(255, 248, 220, 0.65);
+  transition: transform 180ms ease, box-shadow 200ms ease, filter 180ms ease;
+}
+
+.passport-gold-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    0 12px 26px -6px rgba(229, 193, 88, 0.58),
+    inset 0 1px 0 rgba(255, 250, 230, 0.8);
+}
+
+.passport-gold-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.passport-burgundy-btn {
+  background: linear-gradient(135deg, #5c1a2e 0%, #461223 55%, #340b18 100%);
+  color: #f7e49e;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  box-shadow:
+    0 10px 22px -8px rgba(54, 13, 26, 0.55),
+    inset 0 1px 0 rgba(229, 193, 88, 0.28);
+  transition: transform 180ms ease, box-shadow 200ms ease, filter 180ms ease;
+}
+
+.passport-burgundy-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  box-shadow:
+    0 14px 28px -8px rgba(54, 13, 26, 0.68),
+    inset 0 1px 0 rgba(245, 223, 142, 0.4);
+}
+
+.passport-burgundy-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Perspectiva 3D para apertura realista del pasaporte */
+.passport-perspective {
+  perspective: 2200px;
+}
+
+.passport-preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.passport-backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* ───────────────────────── Explorador Nacional: Pasaporte Físico Abierto (Cuero + Hoja) & Mapa Cartográfico ───────────────────────── */
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
+/* Marco exterior de pasta dura en cuero vinotinto/café oscuro (#2D0C15) */
+.passport-hardcover-frame {
+  background-color: #2D0C15;
+  background-image:
+    radial-gradient(ellipse 90% 60% at 15% 10%, rgba(92, 26, 44, 0.38) 0%, transparent 60%),
+    linear-gradient(155deg, #3A101C 0%, #2D0C15 52%, #1F070E 100%);
+  border: 1px solid rgba(197, 160, 89, 0.42);
+  box-shadow:
+    0 24px 52px -18px rgba(38, 18, 22, 0.38),
+    0 8px 20px -8px rgba(38, 18, 22, 0.24),
+    inset 0 1px 0 rgba(229, 198, 134, 0.22);
+  position: relative;
+}
+
+.passport-hardcover-frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 140px 140px;
+}
+
+html.dark .passport-hardcover-frame,
+.dark .passport-hardcover-frame {
+  border-color: rgba(197, 160, 89, 0.34);
+  box-shadow:
+    0 26px 56px -14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(197, 160, 89, 0.18);
+}
+
+/* Hoja interior de papel beige/crema cálido (#F4EFE6) con sombra del pliegue izquierdo */
+.passport-open-sheet {
+  background-color: var(--passport-paper-bg);
+  background-image:
+    radial-gradient(ellipse 85% 65% at 88% 12%, rgba(255, 252, 245, 0.55) 0%, transparent 55%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(138, 118, 92, 0.035) 0px,
+      rgba(138, 118, 92, 0.035) 1px,
+      transparent 1px,
+      transparent 24px
+    );
+  box-shadow:
+    inset 18px 0 24px -14px rgba(45, 12, 21, 0.24),
+    inset 3px 0 6px -2px rgba(45, 12, 21, 0.16),
+    inset 0 0 0 1px rgba(181, 164, 139, 0.35);
+  position: relative;
+}
+
+.passport-open-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23p)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+html.dark .passport-open-sheet,
+.dark .passport-open-sheet {
+  background-image:
+    radial-gradient(ellipse 85% 65% at 88% 12%, rgba(197, 160, 89, 0.04) 0%, transparent 55%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(197, 160, 89, 0.025) 0px,
+      rgba(197, 160, 89, 0.025) 1px,
+      transparent 1px,
+      transparent 24px
+    );
+  box-shadow:
+    inset 18px 0 24px -14px rgba(0, 0, 0, 0.65),
+    inset 3px 0 6px -2px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(197, 160, 89, 0.14);
+}
+
+/* Botón Ruleta estilo sello vintage vinotinto (#5B2834) */
+.passport-vintage-stamp-btn {
+  background-color: #5B2834;
+  color: #FAF4E8;
+  border: 1px solid #3F1922;
+  box-shadow:
+    inset 0 0 0 2px #5B2834,
+    inset 0 0 0 3px rgba(244, 232, 209, 0.48),
+    0 4px 10px -4px rgba(45, 12, 21, 0.4);
+  transition: transform 160ms ease, filter 160ms ease, box-shadow 180ms ease;
+}
+
+.passport-vintage-stamp-btn:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 0 0 2px #5B2834,
+    inset 0 0 0 3px rgba(244, 232, 209, 0.68),
+    0 6px 14px -4px rgba(45, 12, 21, 0.48);
+}
+
+.passport-vintage-stamp-btn:active {
+  transform: scale(0.975);
+}
+
+/* Fallback cálido para tarjetas visuales sin fotografía */
+.passport-card-fallback {
+  background: linear-gradient(150deg, #EDE4D6 0%, #E7D6D3 48%, #DEC7CD 100%);
+  color: #4A2B32;
+}
+
+html.dark .passport-card-fallback,
+.dark .passport-card-fallback {
+  background: linear-gradient(150deg, #212A35 0%, #2B232A 52%, #35212A 100%);
+  color: #EFA3B5;
+}
+
+/* Lienzo cartográfico clásico beige (#F5F0E6) */
+.passport-map-canvas {
+  background-color: var(--map-canvas);
+  background-image:
+    radial-gradient(ellipse 80% 70% at 50% 48%, rgba(255, 252, 245, 0.45) 0%, transparent 70%),
+    linear-gradient(to right, rgba(181, 164, 139, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(181, 164, 139, 0.09) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+
+html.dark .passport-map-canvas,
+.dark .passport-map-canvas {
+  background-image:
+    radial-gradient(ellipse 80% 70% at 50% 48%, rgba(239, 163, 181, 0.05) 0%, transparent 72%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+
+/* ───────────────────────── Accesibilidad: Reduced Motion ───────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .colombia-map-track {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -30,12 +30,12 @@ export function isFixedCategory(raw?: string): boolean {
 }
 
 const ACCENT_DERIVED_TONES = [
-  'var(--color-accent)',
-  'color-mix(in srgb, var(--color-accent) 78%, #0ea5e9)',
-  'color-mix(in srgb, var(--color-accent) 78%, #6366f1)',
-  'color-mix(in srgb, var(--color-accent) 78%, #10b981)',
-  'color-mix(in srgb, var(--color-accent) 78%, #f59e0b)',
-  'color-mix(in srgb, var(--color-accent) 80%, #1e293b)'
+  '#FDA4AF',
+  '#7DD3FC',
+  '#C4B5FD',
+  '#6EE7B7',
+  '#FCD34D',
+  '#CBD5E1'
 ];
 
 function hashCategoryName(name: string): number {
@@ -58,20 +58,23 @@ export function getCategoryVisual(rawCategory?: string): CategoryVisual {
 
   if (category === 'Comida') {
     return {
-      badgeClassName: 'bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300',
-      chartColor: '#FB923C'
+      badgeClassName:
+        'bg-orange-500/12 text-orange-700 dark:text-orange-300 border border-orange-500/25',
+      chartColor: '#FDBA74'
     };
   }
   if (category === 'Transporte') {
     return {
-      badgeClassName: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300',
-      chartColor: '#3B82F6'
+      badgeClassName:
+        'bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/25',
+      chartColor: '#93C5FD'
     };
   }
   if (category === 'Hospedaje') {
     return {
-      badgeClassName: 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300',
-      chartColor: '#A855F7'
+      badgeClassName:
+        'bg-violet-500/12 text-violet-700 dark:text-violet-300 border border-violet-500/25',
+      chartColor: '#D8B4FE'
     };
   }
 

@@ -1,526 +1,773 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  Heart, 
-  MapPin, 
-  Calendar, 
-  Maximize2, 
-  X, 
-  ChevronLeft, 
-  ChevronRight, 
-  Search, 
-  Compass, 
-  Plus, 
-  Sparkles, 
-  Camera, 
+import {
+  MapPin,
+  Calendar,
+  Maximize2,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  Compass,
   BookOpen,
   Share2,
   Check,
-  Star
+  Star,
+  Camera,
+  Plus,
+  Images
 } from 'lucide-react';
 import { TripEntry, Municipality, Department } from '../types';
+import { CameraDoodle } from './summaryIcons';
 
 export interface MemoryPhotoItem {
   id: string;
+  tripId: string;
+  tripLabel: string;
   url: string;
   caption: string;
   tripDate: string;
   municipalityId: string;
   municipalityName: string;
   departmentName: string;
-  locationBadge: string; // e.g. "Guatapé, Antioquia", "Villa de Leyva, Boyacá"
-  rating?: number;
-  likes?: number;
-  heightClass?: string;
+  rating: number;
+}
+
+interface TripMemoryGroup {
+  tripId: string;
+  tripLabel: string;
+  tripDate: string;
+  municipalityId: string;
+  municipalityName: string;
+  departmentName: string;
+  rating: number;
+  summary: string;
+  photos: MemoryPhotoItem[];
 }
 
 interface MemoriesWallProps {
   trips: TripEntry[];
   municipalities: Municipality[];
   departments: Department[];
+  userName?: string;
   onNavigateToMunicipality: (municipalityId: string) => void;
   onNavigateToMap: () => void;
-  onAddNewMemory?: (tripId: string, photoUrl: string, caption: string, date: string) => void;
 }
 
 export const MemoriesWall: React.FC<MemoriesWallProps> = ({
   trips,
-  municipalities,
-  departments,
+  userName,
   onNavigateToMunicipality,
   onNavigateToMap
 }) => {
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>('todos');
+  const [selectedTripFilter, setSelectedTripFilter] = useState<string>('todos');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeLightboxIndex, setActiveLightboxIndex] = useState<number | null>(null);
-  const [likedPhotoIds, setLikedPhotoIds] = useState<Set<string>>(() => new Set(['photo-gtp-1', 'photo-vdl-1']));
+  const [activeGalleryTripId, setActiveGalleryTripId] = useState<string | null>(null);
+  const [activeLightboxId, setActiveLightboxId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Compile all memories across trips
-  const allMemories: MemoryPhotoItem[] = useMemo(() => {
-    const list: MemoryPhotoItem[] = [];
+  // Agrupar fotos por viaje (un bloque por visita según RF-14)
+  const tripGroups: TripMemoryGroup[] = useMemo(() => {
+    const groups: TripMemoryGroup[] = [];
     const seenUrls = new Set<string>();
 
-    // 1. Gather photos from user trip logs
     trips.forEach((trip) => {
-      if (trip.photos && trip.photos.length > 0) {
-        trip.photos.forEach((photo, idx) => {
-          if (!seenUrls.has(photo.url)) {
-            seenUrls.add(photo.url);
-            list.push({
-              id: photo.id || `${trip.id}-photo-${idx}`,
-              url: photo.url,
-              caption: photo.caption || trip.summary || `Recuerdo familiar en ${trip.municipalityName}`,
-              tripDate: photo.uploadedAt || trip.tripDate,
-              municipalityId: trip.municipalityId,
-              municipalityName: trip.municipalityName,
-              departmentName: trip.departmentName,
-              locationBadge: `${trip.municipalityName}, ${trip.departmentName}`,
-              rating: trip.rating || 5,
-              likes: 12 + (idx * 5)
-            });
-          }
+      if (!trip.photos || trip.photos.length === 0) return;
+
+      const uniquePhotos: MemoryPhotoItem[] = [];
+      trip.photos.forEach((photo, idx) => {
+        if (!photo.url || seenUrls.has(photo.url)) return;
+        seenUrls.add(photo.url);
+        uniquePhotos.push({
+          id: photo.id || `${trip.id}-photo-${idx}`,
+          tripId: trip.id,
+          tripLabel: trip.label || `Visita a ${trip.municipalityName}`,
+          url: photo.url,
+          caption: photo.caption || '',
+          tripDate: photo.uploadedAt || trip.tripDate,
+          municipalityId: trip.municipalityId,
+          municipalityName: trip.municipalityName,
+          departmentName: trip.departmentName,
+          rating: trip.rating || 5
+        });
+      });
+
+      if (uniquePhotos.length > 0) {
+        groups.push({
+          tripId: trip.id,
+          tripLabel: trip.label || `Visita a ${trip.municipalityName}`,
+          tripDate: trip.tripDate,
+          municipalityId: trip.municipalityId,
+          municipalityName: trip.municipalityName,
+          departmentName: trip.departmentName,
+          rating: trip.rating || 5,
+          summary: trip.summary || '',
+          photos: uniquePhotos
         });
       }
     });
 
-    return list;
+    return groups;
   }, [trips]);
 
-  // Extract unique departments present in the memories
+  const totalPhotosCount = useMemo(
+    () => tripGroups.reduce((acc, g) => acc + g.photos.length, 0),
+    [tripGroups]
+  );
+
+  const uniqueMunicipalitiesCount = useMemo(
+    () => new Set(tripGroups.map((g) => g.municipalityId)).size,
+    [tripGroups]
+  );
+
   const departmentOptions = useMemo(() => {
     const set = new Set<string>();
-    allMemories.forEach((m) => set.add(m.departmentName));
-    return ['todos', ...Array.from(set)];
-  }, [allMemories]);
+    tripGroups.forEach((g) => set.add(g.departmentName));
+    return ['todos', ...Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))];
+  }, [tripGroups]);
 
-  // Filtered memories list
-  const filteredMemories = useMemo(() => {
-    return allMemories.filter((item) => {
-      const matchesDept = 
-        selectedDeptFilter === 'todos' || 
-        item.departmentName.toLowerCase() === selectedDeptFilter.toLowerCase();
-      
-      const q = searchQuery.toLowerCase().trim();
-      const matchesSearch = 
-        !q ||
-        item.locationBadge.toLowerCase().includes(q) ||
-        item.caption.toLowerCase().includes(q) ||
-        item.municipalityName.toLowerCase().includes(q) ||
-        item.departmentName.toLowerCase().includes(q);
+  const tripFilterOptions = useMemo(() => {
+    return tripGroups.filter(
+      (g) =>
+        selectedDeptFilter === 'todos' ||
+        g.departmentName.toLowerCase() === selectedDeptFilter.toLowerCase()
+    );
+  }, [tripGroups, selectedDeptFilter]);
 
-      return matchesDept && matchesSearch;
-    });
-  }, [allMemories, selectedDeptFilter, searchQuery]);
+  const filteredGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tripGroups
+      .filter((group) => {
+        if (
+          selectedDeptFilter !== 'todos' &&
+          group.departmentName.toLowerCase() !== selectedDeptFilter.toLowerCase()
+        ) {
+          return false;
+        }
+        if (selectedTripFilter !== 'todos' && group.tripId !== selectedTripFilter) {
+          return false;
+        }
+        return true;
+      })
+      .map((group) => {
+        if (!q) return group;
+        const groupMatches =
+          group.municipalityName.toLowerCase().includes(q) ||
+          group.departmentName.toLowerCase().includes(q) ||
+          group.tripLabel.toLowerCase().includes(q) ||
+          group.summary.toLowerCase().includes(q);
+        if (groupMatches) return group;
+        const matchingPhotos = group.photos.filter((p) => p.caption.toLowerCase().includes(q));
+        return { ...group, photos: matchingPhotos };
+      })
+      .filter((g) => g.photos.length > 0);
+  }, [tripGroups, selectedDeptFilter, selectedTripFilter, searchQuery]);
 
-  // Lightbox keyboard navigation (Esc, Arrow Left, Arrow Right)
+  const activeGalleryGroup = useMemo(() => {
+    if (!activeGalleryTripId) return null;
+    return (
+      filteredGroups.find((g) => g.tripId === activeGalleryTripId) ??
+      tripGroups.find((g) => g.tripId === activeGalleryTripId) ??
+      null
+    );
+  }, [activeGalleryTripId, filteredGroups, tripGroups]);
+
+  const flatVisiblePhotos = useMemo(
+    () => filteredGroups.flatMap((g) => g.photos),
+    [filteredGroups]
+  );
+
+  // Si el visor grande se abre desde la galería de una visita, navega dentro de las fotos de esa visita
+  const lightboxPhotosPool = useMemo(
+    () => (activeGalleryGroup ? activeGalleryGroup.photos : flatVisiblePhotos),
+    [activeGalleryGroup, flatVisiblePhotos]
+  );
+
+  const activeLightboxIndex = useMemo(() => {
+    if (!activeLightboxId) return null;
+    const idx = lightboxPhotosPool.findIndex((p) => p.id === activeLightboxId);
+    return idx >= 0 ? idx : null;
+  }, [activeLightboxId, lightboxPhotosPool]);
+
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (activeLightboxIndex === null) return;
-
+    if (activeLightboxIndex === null || lightboxPhotosPool.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setActiveLightboxIndex(null);
+        setActiveLightboxId(null);
       } else if (e.key === 'ArrowRight') {
-        setActiveLightboxIndex((prev) => 
-          prev !== null ? (prev + 1) % filteredMemories.length : 0
-        );
+        const next = (activeLightboxIndex + 1) % lightboxPhotosPool.length;
+        setActiveLightboxId(lightboxPhotosPool[next].id);
       } else if (e.key === 'ArrowLeft') {
-        setActiveLightboxIndex((prev) => 
-          prev !== null ? (prev - 1 + filteredMemories.length) % filteredMemories.length : 0
-        );
+        const prev = (activeLightboxIndex - 1 + lightboxPhotosPool.length) % lightboxPhotosPool.length;
+        setActiveLightboxId(lightboxPhotosPool[prev].id);
       }
     };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeLightboxIndex, lightboxPhotosPool]);
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeLightboxIndex, filteredMemories.length]);
+  // Cerrar el modal de galería con Escape solo si el Lightbox superior no está abierto
+  useEffect(() => {
+    if (!activeGalleryGroup || activeLightboxId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveGalleryTripId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeGalleryGroup, activeLightboxId]);
 
-  const toggleLike = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setLikedPhotoIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  useEffect(() => {
+    if (!activeGalleryGroup && !activeLightboxId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [activeGalleryGroup, activeLightboxId]);
 
   const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href);
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        void navigator.clipboard.writeText(window.location.href).catch(() => undefined);
+      }
+    } catch {
+      /* navegador sin acceso al portapapeles */
+    }
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
-  const activeLightboxItem = activeLightboxIndex !== null ? filteredMemories[activeLightboxIndex] : null;
+  const activeLightboxItem =
+    activeLightboxIndex !== null ? lightboxPhotosPool[activeLightboxIndex] : null;
 
   return (
-    <div className="min-h-screen bg-[#FDF8F7] dark:bg-[#121417] text-slate-800 dark:text-zinc-100 pt-24 md:pt-8 pb-28 sm:pb-24 px-4 sm:px-6 lg:px-10 transition-colors">
-      {/* Top Banner & Header */}
-      <div className="max-w-7xl mx-auto mb-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 bg-gradient-to-br from-white via-[#FFF9FA] to-[#FFF0F3] dark:from-[#1E2228] dark:via-[#1E2228] dark:to-zinc-900 p-6 sm:p-8 rounded-3xl border border-[#FFE4EA]/80 dark:border-zinc-800 shadow-[0_15px_35px_-10px_rgba(244,69,102,0.1)]">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FFE4EA] dark:bg-zinc-800 text-[#F44566] dark:border dark:border-zinc-700">
-                <Heart className="w-3.5 h-3.5 fill-[#F44566]" />
-                Familia Palacio
-              </span>
-              <span className="text-xs font-semibold text-slate-400 dark:text-zinc-500">•</span>
-              <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">Fototeca &amp; Muro de Recuerdos</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-zinc-100 tracking-tight">
-              Muro Visual de Viajes Familiares
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pt-5 sm:pt-7 pb-24 md:pb-16 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Cabecera editorial */}
+        <header className="surface-card p-5 sm:p-7 flex flex-col md:flex-row md:items-end justify-between gap-5">
+          <div className="space-y-1.5">
+            <p className="font-mono-data text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              {userName ? `Fototeca de ${userName}` : 'Fototeca de viajes'}
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-medium text-[var(--text-primary)]">
+              Muro de Recuerdos
             </h1>
-            <p className="text-sm text-slate-600 dark:text-zinc-300 mt-1.5 max-w-2xl">
-              Colección fotográfica de cada municipio y departamento explorado por la Familia Palacio en Colombia. Haz clic en cualquier tarjeta para verla en pantalla completa o acceder a su bitácora.
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] max-w-2xl leading-relaxed">
+              Fotografías agrupadas por visita y municipio recorrido en Colombia. Haz clic en
+              cualquier imagen para verla en pantalla completa o abre su bitácora.
             </p>
           </div>
 
-          {/* Quick Metrics & Actions */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-3 bg-white/90 dark:bg-[#282D35]/90 backdrop-blur-md px-4 py-2 rounded-2xl border border-[#FFE4EA] dark:border-zinc-700 shadow-sm">
-              <div className="text-center">
-                <span className="block text-lg font-bold text-[#F44566] leading-none tabular-nums">
-                  {allMemories.length}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-4 px-4 py-2.5 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]">
+              <div>
+                <span className="block font-mono-data text-lg font-semibold text-accent-readable leading-none">
+                  {totalPhotosCount}
                 </span>
-                <span className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                  Fotos
-                </span>
+                <span className="text-[11px] text-[var(--text-muted)]">Fotos</span>
               </div>
-              <div className="h-6 w-px bg-slate-200 dark:bg-zinc-700" />
-              <div className="text-center">
-                <span className="block text-lg font-bold text-slate-800 dark:text-zinc-100 leading-none tabular-nums">
-                  {new Set(allMemories.map((m) => m.municipalityId)).size}
+              <div className="h-6 w-px bg-[var(--border-subtle)]" />
+              <div>
+                <span className="block font-mono-data text-lg font-semibold text-[var(--text-primary)] leading-none">
+                  {tripGroups.length}
                 </span>
-                <span className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                  Municipios
+                <span className="text-[11px] text-[var(--text-muted)]">Viajes</span>
+              </div>
+              <div className="h-6 w-px bg-[var(--border-subtle)]" />
+              <div>
+                <span className="block font-mono-data text-lg font-semibold text-[var(--text-primary)] leading-none">
+                  {uniqueMunicipalitiesCount}
                 </span>
+                <span className="text-[11px] text-[var(--text-muted)]">Pueblos</span>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={handleShare}
-              className={`flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-bold shadow-sm transition-all cursor-pointer ${
-                copiedLink
-                  ? 'accent-feedback-badge'
-                  : 'bg-white dark:bg-[#282D35] border border-[#FFE4EA] dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:text-[#F44566] hover:border-[#F44566]'
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                copiedLink ? 'accent-feedback-badge' : 'btn-secondary'
               }`}
-              title="Copiar enlace de los recuerdos"
             >
               {copiedLink ? (
                 <>
-                  <Check className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span>¡Copiado!</span>
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Enlace copiado</span>
                 </>
               ) : (
                 <>
-                  <Share2 className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-300" />
+                  <Share2 className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
                   <span>Compartir</span>
                 </>
               )}
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Filter Bar & Search */}
-        <div className="mt-6 flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Department Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-2 md:pb-0 scrollbar-none">
-            {departmentOptions.map((dept) => {
-              const isSelected = selectedDeptFilter.toLowerCase() === dept.toLowerCase();
-              return (
-                <button
-                  key={dept}
-                  onClick={() => setSelectedDeptFilter(dept)}
-                  className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer ${
-                    isSelected
-                      ? 'bg-[#F44566] text-white shadow-md shadow-[#F44566]/20'
-                      : 'bg-white dark:bg-[#1E2228] text-slate-600 dark:text-zinc-300 border border-[#FFE4EA] dark:border-zinc-700 hover:border-[#F44566] hover:text-[#F44566]'
-                  }`}
-                >
-                  {dept === 'todos' ? 'Todos los Departamentos' : dept}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Search Input */}
-          <div className="relative w-full md:w-72">
-            <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por municipio o lugar..."
-              className="w-full pl-9 pr-4 py-2 text-xs rounded-full bg-white dark:bg-[#282D35] text-slate-800 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-500 border border-[#FFE4EA] dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-[#F44566]/20 focus:border-[#F44566] transition-all shadow-sm"
-            />
-            {searchQuery && (
-              <button 
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-400 hover:text-slate-600 dark:hover:text-zinc-200 text-xs"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Masonry / Feed Photo Grid */}
-      <div className="max-w-7xl mx-auto">
-        {allMemories.length === 0 ? (
-          <div className="text-center py-20 bg-white dark:bg-[#1E2228] rounded-3xl border border-[#FFE4EA] dark:border-zinc-800 p-8 shadow-[0_15px_30px_-10px_rgba(244,69,102,0.12)] max-w-lg mx-auto">
-            <div className="w-16 h-16 rounded-full bg-[#FFF0F3] dark:bg-zinc-800 text-[#F44566] flex items-center justify-center mx-auto mb-4">
-              <Camera className="w-8 h-8" />
+        {/* Barra de filtros (Departamento + Visita + Búsqueda) */}
+        {tripGroups.length > 0 && (
+          <section
+            aria-label="Filtros del muro de recuerdos"
+            className="surface-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
+              {departmentOptions.map((dept) => {
+                const active = selectedDeptFilter.toLowerCase() === dept.toLowerCase();
+                return (
+                  <button
+                    key={dept}
+                    type="button"
+                    onClick={() => {
+                      setSelectedDeptFilter(dept);
+                      setSelectedTripFilter('todos');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                      active ? 'btn-accent' : 'btn-secondary'
+                    }`}
+                  >
+                    {dept === 'todos' ? 'Todos' : dept}
+                  </button>
+                );
+              })}
             </div>
-            <h3 className="text-xl font-bold text-slate-800 dark:text-zinc-100">¡Tu muro de recuerdos está listo!</h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-2 max-w-sm mx-auto leading-relaxed">
-              Aún no has registrado viajes ni fotos familiares. Explora los departamentos y municipios de Colombia, registra tus visitas y guarda tus mejores momentos aquí.
-            </p>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              {/* Filtro por visita específica (RF-14) */}
+              <select
+                aria-label="Filtrar por visita"
+                value={selectedTripFilter}
+                onChange={(e) => setSelectedTripFilter(e.target.value)}
+                className="input-field px-3 py-2 text-xs font-medium min-w-[190px] cursor-pointer"
+              >
+                <option value="todos">Todas las visitas ({tripFilterOptions.length})</option>
+                {tripFilterOptions.map((g) => (
+                  <option key={g.tripId} value={g.tripId}>
+                    {g.municipalityName} · {g.tripDate}
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative sm:w-64">
+                <Search
+                  className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar municipio o descripción..."
+                  className="input-field w-full pl-9 pr-8 py-2 text-xs"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    aria-label="Limpiar búsqueda"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Contenido principal: bloques agrupados por visita */}
+        {tripGroups.length === 0 ? (
+          <div className="surface-card p-10 sm:p-14 max-w-lg mx-auto text-center space-y-4">
+            <CameraDoodle className="w-28 h-24 mx-auto text-[var(--text-muted)]" />
+            <div className="space-y-1.5">
+              <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
+                Tu muro de recuerdos está listo
+              </h2>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                Aún no tienes fotografías guardadas. Explora el mapa de Colombia, registra una
+                visita y sube tus mejores momentos para verlos organizados por viaje.
+              </p>
+            </div>
             <button
+              type="button"
               onClick={onNavigateToMap}
-              className="mt-6 px-6 py-3 bg-[#F44566] text-white rounded-full text-xs font-bold hover:bg-[#e03757] transition-all shadow-md shadow-[#F44566]/25 inline-flex items-center gap-2 cursor-pointer"
+              className="btn-accent mt-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
-              <Compass className="w-4 h-4" />
-              <span>Explorar Mapa de Colombia</span>
+              <Compass className="w-4 h-4" aria-hidden="true" />
+              <span>Explorar mapa de Colombia</span>
             </button>
           </div>
-        ) : filteredMemories.length === 0 ? (
-          <div className="text-center py-20 bg-white dark:bg-[#1E2228] rounded-3xl border border-[#FFE4EA] dark:border-zinc-800 p-8 shadow-sm">
-            <Camera className="w-12 h-12 text-slate-300 dark:text-zinc-600 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-700 dark:text-zinc-200">No se encontraron recuerdos</h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
-              Intenta cambiar el término de búsqueda o selecciona &quot;Todos los Departamentos&quot;.
+        ) : filteredGroups.length === 0 ? (
+          <div className="surface-card p-10 text-center space-y-3">
+            <Camera className="w-8 h-8 text-[var(--text-muted)] mx-auto" strokeWidth={1.5} />
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              No se encontraron recuerdos
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Ajusta el filtro de departamento, visita o término de búsqueda.
             </p>
             <button
+              type="button"
               onClick={() => {
                 setSearchQuery('');
                 setSelectedDeptFilter('todos');
+                setSelectedTripFilter('todos');
               }}
-              className="mt-4 px-4 py-2 bg-[#FFF0F3] dark:bg-zinc-800 text-[#F44566] rounded-full text-xs font-bold hover:bg-[#FFE0E6] dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+              className="btn-secondary px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
             >
-              Restablecer Filtros
+              Restablecer filtros
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filteredMemories.map((item, index) => {
-              const isLiked = likedPhotoIds.has(item.id);
-              const currentLikes = (item.likes || 10) + (isLiked ? 1 : 0);
-
-              return (
-                <article
-                  key={item.id}
-                  id={`memory-card-${item.id}`}
-                  onClick={() => setActiveLightboxIndex(index)}
-                  className="bg-white dark:bg-[#1E2228] rounded-3xl overflow-hidden border border-[#FFF0F3] dark:border-zinc-800 shadow-[0_12px_30px_-10px_rgba(244,69,102,0.12)] hover:shadow-[0_20px_45px_-10px_rgba(244,69,102,0.22)] transition-all duration-300 group hover:-translate-y-1 cursor-pointer flex flex-col"
-                >
-                  {/* Photo Container with Rounded Corners and Subtle Pastel Badge */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 dark:bg-zinc-800">
-                    <img
-                      src={item.url}
-                      alt={item.caption}
-                      referrerPolicy="no-referrer"
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-                    />
-
-                    {/* Gradient Overlay on bottom for readability */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none opacity-60 group-hover:opacity-80 transition-opacity" />
-
-                    {/* Subtle Pastel Badge on Top of Photo (ej. "Guatapé, Antioquia", "Villa de Leyva, Boyacá") */}
-                    <div 
-                      id={`memory-badge-${item.id}`}
-                      className="absolute top-3.5 left-3.5 z-10 bg-white/95 dark:bg-zinc-900/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-[#FFE4EA] dark:border-zinc-700 shadow-sm flex items-center gap-1.5 transition-transform group-hover:scale-105"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-[#F44566]" />
-                      <span className="text-xs font-bold text-slate-800 dark:text-zinc-100 tracking-tight">
-                        {item.locationBadge}
+          <div className="space-y-6">
+            {filteredGroups.map((group) => (
+              <section
+                key={group.tripId}
+                aria-label={`Recuerdos de ${group.municipalityName}`}
+                className="surface-card p-5 sm:p-6 space-y-4"
+              >
+                {/* Cabecera del capítulo/viaje */}
+                <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent-readable">
+                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {group.municipalityName}, {group.departmentName}
+                        </span>
+                      </span>
+                      <span className="font-mono-data text-[11px] text-[var(--text-muted)] flex items-center gap-1">
+                        <Calendar className="w-3 h-3" aria-hidden="true" />
+                        {group.tripDate}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 font-mono-data text-[11px] text-amber-400">
+                        <Star className="w-3 h-3 fill-amber-400" aria-hidden="true" />
+                        {group.rating}/5
                       </span>
                     </div>
-
-                    {/* Fullscreen / Lightbox Trigger Button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveLightboxIndex(index);
-                      }}
-                      className="absolute top-3.5 right-3.5 z-10 p-2 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md text-white border border-white/20 transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
-                      title="Ver en pantalla completa"
-                    >
-                      <Maximize2 className="w-3.5 h-3.5" />
-                    </button>
-
-                    {/* Trip Date Pastel Tag at bottom of photo */}
-                    <div className="absolute bottom-3 left-3.5 z-10 flex items-center gap-1.5 text-white/95 text-xs font-semibold drop-shadow-md">
-                      <Calendar className="w-3.5 h-3.5 text-[#FFBDC9]" />
-                      <span>{item.tripDate}</span>
-                    </div>
-
-                    {/* Family Heart Favorite Button */}
-                    <button
-                      type="button"
-                      onClick={(e) => toggleLike(item.id, e)}
-                      className={`absolute bottom-3 right-3.5 z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold backdrop-blur-md transition-all cursor-pointer ${
-                        isLiked
-                          ? 'bg-[#F44566] text-white shadow-sm'
-                          : 'bg-black/40 hover:bg-black/60 text-white/90'
-                      }`}
-                      title={isLiked ? 'Te gusta este recuerdo' : 'Marcar como favorito familiar'}
-                    >
-                      <Heart className={`w-3 h-3 ${isLiked ? 'fill-white' : ''}`} />
-                      <span>{currentLikes}</span>
-                    </button>
-                  </div>
-
-                  {/* Card Content / Caption / Actions */}
-                  <div className="p-4 flex-1 flex flex-col justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-slate-700 dark:text-zinc-200 line-clamp-2 leading-relaxed">
-                        {item.caption}
+                    {group.summary && (
+                      <p className="text-xs text-[var(--text-secondary)] line-clamp-2 max-w-3xl">
+                        {group.summary}
                       </p>
-                    </div>
-
-                    <div className="mt-3 pt-3 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-[11px]">
-                      <div className="flex items-center gap-1 text-amber-500 dark:text-amber-400 font-semibold">
-                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                        <span>5.0</span>
-                        <span className="text-slate-400 dark:text-zinc-400 text-[10px]">• Familia Palacio</span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNavigateToMunicipality(item.municipalityId);
-                        }}
-                        className="font-bold text-[#F44566] hover:text-[#D63050] hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        <BookOpen className="w-3 h-3" />
-                        <span>Ver Bitácora</span>
-                      </button>
-                    </div>
+                    )}
                   </div>
-                </article>
-              );
-            })}
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToMunicipality(group.municipalityId)}
+                    className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer flex-shrink-0"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-accent-readable" aria-hidden="true" />
+                    <span>Ver bitácora</span>
+                  </button>
+                </div>
+
+                {/* Fila única de máximo 4 fotos por visita (sin salto de línea en escritorio) */}
+                {(() => {
+                  const hasMorePhotos = group.photos.length > 4;
+                  const previewPhotos = hasMorePhotos ? group.photos.slice(0, 3) : group.photos;
+                  const fourthPhoto = hasMorePhotos ? group.photos[3] : null;
+                  const hiddenCount = hasMorePhotos ? group.photos.length - 4 : 0;
+
+                  return (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                      {previewPhotos.map((photo) => (
+                        <article
+                          key={photo.id}
+                          id={`memory-card-${photo.id}`}
+                          onClick={() => setActiveLightboxId(photo.id)}
+                          className="rounded-xl overflow-hidden bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--color-accent)] transition-all cursor-pointer group flex flex-col"
+                        >
+                          <div className="relative aspect-[4/3] overflow-hidden bg-[var(--bg-canvas)]">
+                            <img
+                              src={photo.url}
+                              alt={photo.caption || group.municipalityName}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+                            />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveLightboxId(photo.id);
+                              }}
+                              className="absolute top-2.5 right-2.5 p-2 rounded-lg bg-black/55 hover:bg-black/80 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                              aria-label="Ver foto en pantalla completa"
+                            >
+                              <Maximize2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          {photo.caption && (
+                            <div className="px-3.5 py-2.5">
+                              <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                                {photo.caption}
+                              </p>
+                            </div>
+                          )}
+                        </article>
+                      ))}
+
+                      {/* 4.º espacio: botón "+" sobre la 4.ª foto cuando hay más de 4 fotos */}
+                      {hasMorePhotos && fourthPhoto && (
+                        <button
+                          type="button"
+                          id={`memory-more-photos-${group.tripId}`}
+                          onClick={() => setActiveGalleryTripId(group.tripId)}
+                          aria-label={`Ver las ${group.photos.length} fotos de ${group.municipalityName}`}
+                          className="relative rounded-xl overflow-hidden bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--color-accent)] transition-all duration-300 cursor-pointer group flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+                        >
+                          <div className="relative aspect-[4/3] w-full flex-1 overflow-hidden bg-[var(--bg-canvas)]">
+                            <img
+                              src={fourthPhoto.url}
+                              alt={fourthPhoto.caption || `Más fotos de ${group.municipalityName}`}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover scale-[1.03] group-hover:scale-110 transition-transform duration-500 ease-out"
+                            />
+                            {/* Overlay translúcido cálido oscuro sobre la 4.ª foto */}
+                            <div className="absolute inset-0 bg-[#2C1E1B]/58 group-hover:bg-[#2C1E1B]/48 backdrop-blur-[2px] transition-colors duration-300 flex flex-col items-center justify-center p-3 text-center gap-1.5">
+                              <span className="w-11 h-11 rounded-full bg-[#FDFBF7]/92 group-hover:bg-[var(--color-accent)] text-[#2C1E1B] group-hover:text-[var(--color-on-accent)] border border-[#E5DDD0] group-hover:border-[var(--color-accent)] shadow-md flex items-center justify-center transition-all duration-300 group-hover:scale-110">
+                                <Plus className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
+                              </span>
+                              <span className="font-mono-data text-lg sm:text-xl font-bold text-[#FDFBF7] leading-none drop-shadow-xs">
+                                +{hiddenCount}
+                              </span>
+                              <span className="text-[11px] font-semibold tracking-wide text-[#F8F4ED]/95 px-2.5 py-0.5 rounded-full bg-[#2C1E1B]/45 border border-[#F8F4ED]/25 group-hover:border-[var(--color-accent)]/70 transition-colors">
+                                Ver todas ({group.photos.length})
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+              </section>
+            ))}
           </div>
         )}
       </div>
 
-      {/* Fullscreen Lightbox Modal */}
-      {activeLightboxItem && (
-        <div 
-          id="memory-lightbox-modal"
-          className="fixed inset-0 z-[100] bg-black/92 backdrop-blur-lg flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-200"
-          onClick={() => setActiveLightboxIndex(null)}
+      {/* Modal de Galería Completa de una visita (al hacer clic en el botón "+") */}
+      {activeGalleryGroup && (
+        <div
+          id="visit-gallery-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="visit-gallery-modal-title"
+          className="fixed inset-0 z-[90] bg-[#1E1412]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setActiveGalleryTripId(null)}
         >
-          {/* Lightbox Top Header Bar */}
-          <div 
-            className="flex items-center justify-between z-20"
+          <div
             onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl max-h-[88vh] rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-2xl flex flex-col overflow-hidden"
           >
-            {/* Location Badge pastel & Date */}
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md px-4 py-1.5 rounded-full border border-[#FFE4EA] dark:border-zinc-700 shadow-md flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-[#F44566]" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-zinc-100">
-                  {activeLightboxItem.locationBadge}
-                </span>
+            {/* Cabecera del modal de galería */}
+            <div className="px-5 sm:px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id="visit-gallery-modal-title"
+                    className="font-display text-lg sm:text-xl font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5"
+                  >
+                    <MapPin className="w-4 h-4 text-accent-readable flex-shrink-0" aria-hidden="true" />
+                    <span>
+                      {activeGalleryGroup.municipalityName}, {activeGalleryGroup.departmentName}
+                    </span>
+                  </h2>
+                  <span className="font-mono-data text-[11px] font-semibold px-2.5 py-0.5 rounded-full accent-feedback-badge inline-flex items-center gap-1">
+                    <Images className="w-3 h-3" aria-hidden="true" />
+                    {activeGalleryGroup.photos.length} fotos
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-muted)]">
+                  <span className="font-mono-data inline-flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                    {activeGalleryGroup.tripDate}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 font-mono-data text-amber-500">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                    {activeGalleryGroup.rating}/5
+                  </span>
+                </div>
+
+                {activeGalleryGroup.summary && (
+                  <p className="text-xs sm:text-sm text-[var(--text-secondary)] pt-1 max-w-3xl leading-relaxed">
+                    {activeGalleryGroup.summary}
+                  </p>
+                )}
               </div>
 
-              <div className="bg-white/20 backdrop-blur-md px-3.5 py-1.5 rounded-full text-white text-xs font-medium flex items-center gap-1.5 border border-white/10">
-                <Calendar className="w-3.5 h-3.5 text-[#FFBDC9]" />
-                <span>{activeLightboxItem.tripDate}</span>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const muniId = activeGalleryGroup.municipalityId;
+                    setActiveGalleryTripId(null);
+                    onNavigateToMunicipality(muniId);
+                  }}
+                  className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-accent-readable" aria-hidden="true" />
+                  <span>Ver bitácora</span>
+                </button>
+                <button
+                  id="visit-gallery-close-btn"
+                  type="button"
+                  onClick={() => setActiveGalleryTripId(null)}
+                  className="w-9 h-9 rounded-xl btn-secondary flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  aria-label="Cerrar galería de la visita"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
-            {/* Close & Lightbox actions */}
+            {/* Cuadrícula con el 100% de las fotos de esa visita */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {activeGalleryGroup.photos.map((photo, idx) => (
+                  <article
+                    key={photo.id}
+                    onClick={() => setActiveLightboxId(photo.id)}
+                    className="rounded-xl overflow-hidden bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--color-accent)] transition-all cursor-pointer group flex flex-col"
+                  >
+                    <div className="relative aspect-[4/3] overflow-hidden bg-[var(--bg-canvas)]">
+                      <img
+                        src={photo.url}
+                        alt={photo.caption || `${activeGalleryGroup.municipalityName} - foto ${idx + 1}`}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+                      />
+                      <span className="font-mono-data text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/55 text-white absolute top-2.5 left-2.5">
+                        {idx + 1}/{activeGalleryGroup.photos.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveLightboxId(photo.id);
+                        }}
+                        className="absolute top-2.5 right-2.5 p-2 rounded-lg bg-black/55 hover:bg-black/80 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        aria-label="Ver foto en pantalla completa"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {photo.caption && (
+                      <div className="px-3.5 py-2.5">
+                        <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                          {photo.caption}
+                        </p>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox inmersivo */}
+      {activeLightboxItem && activeLightboxIndex !== null && (
+        <div
+          id="memory-lightbox-modal"
+          className="fixed inset-0 z-[100] bg-black/92 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
+          onClick={() => setActiveLightboxId(null)}
+        >
+          <div className="flex items-center justify-between gap-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex flex-wrap items-center gap-2 text-white">
+              <span className="px-3 py-1 rounded-lg bg-white/15 text-xs font-semibold inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                {activeLightboxItem.municipalityName}, {activeLightboxItem.departmentName}
+              </span>
+              <span className="font-mono-data text-xs text-white/75">
+                {activeLightboxItem.tripDate} · Foto {activeLightboxIndex + 1}/{lightboxPhotosPool.length}
+              </span>
+            </div>
+
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   onNavigateToMunicipality(activeLightboxItem.municipalityId);
-                  setActiveLightboxIndex(null);
+                  setActiveLightboxId(null);
+                  setActiveGalleryTripId(null);
                 }}
-                className="hidden sm:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F44566] hover:bg-[#E03455] text-white text-xs font-semibold shadow-md transition-all cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-accent text-xs font-semibold cursor-pointer"
               >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>Ir a la Bitácora</span>
+                <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Abrir bitácora</span>
               </button>
-
               <button
                 type="button"
                 id="lightbox-close-btn"
-                onClick={() => setActiveLightboxIndex(null)}
-                className="p-2.5 rounded-full bg-white/20 hover:bg-white/30 text-white transition-all cursor-pointer"
-                title="Cerrar (Esc)"
+                onClick={() => setActiveLightboxId(null)}
+                className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                aria-label="Cerrar visor"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
           </div>
 
-          {/* Center: Image Stage with Prev / Next Navigation */}
-          <div 
-            className="relative flex-1 flex items-center justify-center my-2 select-none"
+          <div
+            className="relative flex-1 flex items-center justify-center my-4 select-none"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Previous Photo Button */}
-            <button
-              type="button"
-              id="lightbox-prev-btn"
-              onClick={() => {
-                setActiveLightboxIndex((prev) => 
-                  prev !== null ? (prev - 1 + filteredMemories.length) % filteredMemories.length : 0
-                );
-              }}
-              className="absolute left-2 sm:left-6 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white border border-white/20 transition-all z-20 cursor-pointer shadow-lg"
-              title="Foto anterior (←)"
-            >
-              <ChevronLeft className="w-6 h-6" />
-            </button>
+            {lightboxPhotosPool.length > 1 && (
+              <button
+                type="button"
+                id="lightbox-prev-btn"
+                onClick={() => {
+                  const prev =
+                    (activeLightboxIndex - 1 + lightboxPhotosPool.length) % lightboxPhotosPool.length;
+                  setActiveLightboxId(lightboxPhotosPool[prev].id);
+                }}
+                className="absolute left-2 sm:left-6 p-3 rounded-full bg-black/60 hover:bg-black/80 text-white cursor-pointer"
+                aria-label="Foto anterior"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
 
-            {/* High Resolution Image */}
-            <div className="max-w-5xl max-h-[72vh] flex items-center justify-center p-2">
-              <img
-                id="lightbox-active-img"
-                src={activeLightboxItem.url}
-                alt={activeLightboxItem.caption}
-                referrerPolicy="no-referrer"
-                className="max-h-[70vh] max-w-full object-contain rounded-2xl shadow-[0_25px_50px_-12px_rgba(0,0,0,0.7)] border border-white/10 animate-in zoom-in-95 duration-200"
-              />
-            </div>
+            <img
+              id="lightbox-active-img"
+              src={activeLightboxItem.url}
+              alt={activeLightboxItem.caption || activeLightboxItem.municipalityName}
+              referrerPolicy="no-referrer"
+              className="max-h-[72vh] max-w-full object-contain rounded-xl"
+            />
 
-            {/* Next Photo Button */}
-            <button
-              type="button"
-              id="lightbox-next-btn"
-              onClick={() => {
-                setActiveLightboxIndex((prev) => 
-                  prev !== null ? (prev + 1) % filteredMemories.length : 0
-                );
-              }}
-              className="absolute right-2 sm:right-6 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white border border-white/20 transition-all z-20 cursor-pointer shadow-lg"
-              title="Siguiente foto (→)"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
+            {lightboxPhotosPool.length > 1 && (
+              <button
+                type="button"
+                id="lightbox-next-btn"
+                onClick={() => {
+                  const next = (activeLightboxIndex + 1) % lightboxPhotosPool.length;
+                  setActiveLightboxId(lightboxPhotosPool[next].id);
+                }}
+                className="absolute right-2 sm:right-6 p-3 rounded-full bg-black/60 hover:bg-black/80 text-white cursor-pointer"
+                aria-label="Siguiente foto"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            )}
           </div>
 
-          {/* Lightbox Bottom Footer Bar with Caption & Counter */}
-          <div 
-            className="z-20 max-w-3xl mx-auto w-full text-center bg-black/60 backdrop-blur-md px-6 py-3 rounded-2xl border border-white/10"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p className="text-xs sm:text-sm text-white/95 font-medium leading-relaxed">
-              &ldquo;{activeLightboxItem.caption}&rdquo;
-            </p>
-            <div className="mt-1.5 flex items-center justify-center gap-4 text-[11px] text-white/60">
-              <span>Familia Palacio • Registro fotográfico</span>
-              <span>•</span>
-              <span>Foto {(activeLightboxIndex || 0) + 1} de {filteredMemories.length}</span>
+          {activeLightboxItem.caption && (
+            <div
+              className="max-w-2xl mx-auto text-center text-xs sm:text-sm text-white/90"
+              onClick={(e) => e.stopPropagation()}
+            >
+              “{activeLightboxItem.caption}”
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>

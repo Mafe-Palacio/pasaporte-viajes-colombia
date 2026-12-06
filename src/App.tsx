@@ -4,17 +4,18 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { WifiOff, Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import { AppNavbar } from './components/AppNavbar';
 import { AuthScreen } from './components/AuthScreen';
 import { CountryExplorer } from './components/CountryExplorer';
 import { RegionalExplorer } from './components/RegionalExplorer';
 import { MunicipalityDetail } from './components/MunicipalityDetail';
-import { ArchitectureModal } from './components/ArchitectureModal';
 import { MemoriesWall } from './components/MemoriesWall';
 import { TravelReports } from './components/TravelReports';
 import { ThemeFloatingMenu } from './components/ThemeFloatingMenu';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { OfflineDoodle, PassportDoodle } from './components/summaryIcons';
+import { getSavedDarkMode } from './utils/colorUtils';
 import {
     DEPARTMENTS_MOCK,
     MUNICIPALITIES_MOCK,
@@ -68,7 +69,7 @@ export default function App() {
     // La sesión real la valida el servidor (JWT). Si hay un token guardado se verifica antes de entrar.
     const [phase, setPhase] = useState<AuthPhase>(() => (api.hasSession() ? 'checking' : 'anon'));
     const isAuthenticated = phase === 'authed';
-    const [userEmail, setUserEmail] = useState<string>(() => api.getSessionUser()?.email ?? '');
+    const [userName, setUserName] = useState<string>(() => api.getSessionUser()?.name ?? '');
     const [authNotice, setAuthNotice] = useState<string | null>(null);
     const authRef = useRef<boolean>(false);
 
@@ -78,15 +79,8 @@ export default function App() {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const needsInitialLoadRef = useRef<boolean>(false);
 
-    // Reactive dark mode state synced with DOM and localStorage
-    const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-        if (typeof window !== 'undefined') {
-            const saved = localStorage.getItem('theme-mode') || localStorage.getItem('theme_mode');
-            if (saved) return saved === 'dark';
-            return document.documentElement.classList.contains('dark');
-        }
-        return false;
-    });
+    // Reactive dark mode state synced with DOM and localStorage (dark por defecto)
+    const [isDarkMode, setIsDarkMode] = useState<boolean>(() => getSavedDarkMode());
 
     useEffect(() => {
         const handleThemeChange = (e: Event) => {
@@ -202,7 +196,7 @@ export default function App() {
             setHomeMunicipalityId(
                 me.homeMunicipalityId ? ID_BY_CODE.get(me.homeMunicipalityId) ?? me.homeMunicipalityId : null
             );
-            setUserEmail(me.email);
+            setUserName(me.name || me.email);
             needsInitialLoadRef.current = false;
             return true;
         } catch (err) {
@@ -214,9 +208,6 @@ export default function App() {
             throw err;
         }
     }, [sync, commitTrips, reportError]);
-
-    // Architecture Modal
-    const [isArchitectureOpen, setIsArchitectureOpen] = useState<boolean>(false);
 
     // Map explorer routes where AppNavbar is strictly hidden
     const isMapExplorerRoute =
@@ -261,7 +252,7 @@ export default function App() {
         sync.clear();
         commitTrips([]);
         setHomeMunicipalityId(null);
-        setUserEmail('');
+        setUserName('');
     }, [sync, commitTrips]);
 
     const verifySession = useCallback(async () => {
@@ -338,7 +329,7 @@ export default function App() {
     };
 
     const handleLoginSuccess = async (email: string) => {
-        setUserEmail(email);
+        setUserName(api.getSessionUser()?.name || email);
         try {
             await loadServerData();
         } catch {
@@ -495,15 +486,11 @@ export default function App() {
     return (
         <div
             id="app"
-            className={`min-h-screen w-full transition-colors duration-300 ${isDarkMode ? 'dark bg-[#121417] text-zinc-100' : 'bg-[#FFF0F3] text-slate-800'
-                } font-sans antialiased selection:bg-[#FFBDC9] selection:text-[#F44566] relative`}
-            style={{
-                backgroundImage: isDarkMode
-                    ? 'linear-gradient(180deg, rgba(30, 34, 40, 0.7) 0%, transparent 50%)'
-                    : 'linear-gradient(180deg, var(--color-accent-soft) 0%, transparent 45%)'
-            }}
+            className={`min-h-screen w-full transition-colors duration-200 ${
+                isDarkMode ? 'dark' : ''
+            } bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans antialiased relative`}
         >
-            {/* Global Centered Floating Pill Navbar - ONLY visible on detail / bitácora (strictly NOT on /login, /explorador or /departamento/:id) */}
+            {/* Cabecera unificada para Bitácora, Recuerdos y Reportes */}
             {isAuthenticated && !isMapExplorerRoute && currentRoute !== '/login' && (
                 <AppNavbar
                     currentRoute={currentRoute}
@@ -518,8 +505,7 @@ export default function App() {
                     }}
                     isAuthenticated={isAuthenticated}
                     onLogout={() => void handleLogout()}
-                    onOpenArchitecture={() => setIsArchitectureOpen(true)}
-                    isArchitectureOpen={isArchitectureOpen}
+                    userName={userName}
                 />
             )}
 
@@ -536,27 +522,30 @@ export default function App() {
                     <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
                         {phase === 'checking' ? (
                             <>
-                                <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--color-accent)' }} />
-                                <p className="text-sm font-semibold">Conectando con el servidor…</p>
+                                <PassportDoodle className="w-24 h-24 text-[var(--text-secondary)]" />
+                                <div className="flex items-center gap-2 text-sm font-medium text-[var(--text-secondary)]">
+                                    <Loader2 className="w-4 h-4 animate-spin text-accent-readable" />
+                                    <span>Conectando con tu pasaporte…</span>
+                                </div>
                             </>
                         ) : (
-                            <>
-                                <WifiOff className="w-10 h-10 text-[#B42318]" />
-                                <h1 className="text-xl font-bold">No hay conexión con el servidor</h1>
-                                <p className="text-sm max-w-md opacity-80">
-                                    No podemos abrir tu pasaporte sin el servidor. Revisa que el backend esté encendido; esta pantalla se
-                                    actualiza sola cuando vuelva.
+                            <div className="surface-card p-8 max-w-md w-full flex flex-col items-center gap-3">
+                                <OfflineDoodle className="w-24 h-20 text-[var(--text-secondary)]" />
+                                <h1 className="font-display text-2xl font-medium text-[var(--text-primary)]">
+                                    Sin conexión con el servidor
+                                </h1>
+                                <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                                    Tu bitácora vive en el servidor para mantenerse privada y actualizada. Verifica que el backend esté activo; esta pantalla se recargará sola al volver la señal.
                                 </p>
                                 <button
                                     type="button"
                                     onClick={() => void verifySession()}
-                                    className="flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold text-white cursor-pointer"
-                                    style={{ backgroundColor: 'var(--color-accent)' }}
+                                    className="btn-accent mt-2 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold cursor-pointer"
                                 >
                                     <RefreshCw className="w-4 h-4" />
-                                    Reintentar
+                                    <span>Reintentar conexión</span>
                                 </button>
-                            </>
+                            </div>
                         )}
                     </div>
                 )}
@@ -565,6 +554,7 @@ export default function App() {
                     <CountryExplorer
                         departments={departments}
                         homeDepartmentId={homeDepartmentId}
+                        userName={userName}
                         onSelectDepartment={handleSelectDepartment}
                         onNavigateToRecuerdos={() => navigateTo('/recuerdos')}
                         onNavigateToReportes={() => navigateTo('/reportes')}
@@ -579,6 +569,7 @@ export default function App() {
                         municipalities={activeDepartmentMunicipalities}
                         trips={trips}
                         homeMunicipalityId={homeMunicipalityId}
+                        userName={userName}
                         onBackToCountry={() => navigateTo('/explorador')}
                         onSelectMunicipality={handleSelectMunicipality}
                         onSelectDepartment={handleSelectDepartment}
@@ -608,6 +599,7 @@ export default function App() {
                         trips={trips}
                         municipalities={municipalities}
                         departments={departments}
+                        userName={userName}
                         onNavigateToMunicipality={handleSelectMunicipality}
                         onNavigateToMap={() => navigateTo('/explorador')}
                     />
@@ -619,6 +611,7 @@ export default function App() {
                         municipalities={municipalities}
                         trips={trips}
                         homeMunicipalityId={homeMunicipalityId}
+                        userName={userName}
                         onNavigateToMunicipality={handleSelectMunicipality}
                         onNavigateToDepartment={handleSelectDepartment}
                         onNavigateToMap={() => navigateTo('/explorador')}
@@ -636,14 +629,8 @@ export default function App() {
                 />
             )}
 
-            {/* Full Technical Architecture & Code Deliverables Modal */}
-            <ArchitectureModal
-                isOpen={isArchitectureOpen}
-                onClose={() => setIsArchitectureOpen(false)}
-            />
-
-            {/* Menú Flotante Desplegable para Tema (Modo Oscuro y Paletas Pastel) */}
-            <ThemeFloatingMenu />
+            {/* Selector flotante de apariencia (Modo oscuro y acentos pastel) */}
+            <ThemeFloatingMenu offsetForMobileNav={isAuthenticated} />
         </div>
     );
 }

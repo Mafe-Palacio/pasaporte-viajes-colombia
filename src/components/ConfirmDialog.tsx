@@ -161,29 +161,34 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 aria-labelledby={titleId}
                 aria-describedby={descId}
                 onClick={(e) => e.stopPropagation()}
-                className={`w-full max-w-sm rounded-3xl p-6 sm:p-7 bg-white dark:bg-[#1E2228] text-slate-800 dark:text-zinc-100 border border-slate-200/80 dark:border-zinc-800 shadow-2xl text-center space-y-4 transition-all duration-200 ease-out motion-reduce:transition-none motion-reduce:transform-none ${
+                className={`w-full max-w-sm rounded-2xl p-6 sm:p-7 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-2xl text-center space-y-4 transition-all duration-200 ease-out motion-reduce:transition-none motion-reduce:transform-none ${
                     isVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
                 }`}
             >
                 {destructive && (
                     <div
                         aria-hidden="true"
-                        className="w-14 h-14 rounded-full bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400 border border-red-100 dark:border-red-900/50 flex items-center justify-center mx-auto"
+                        className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto border"
+                        style={{
+                            backgroundColor: 'var(--color-danger-tint)',
+                            borderColor: 'var(--color-danger-border)',
+                            color: 'var(--color-danger)'
+                        }}
                     >
-                        <Trash2 className="w-6 h-6" />
+                        <Trash2 className="w-5 h-5" strokeWidth={1.75} />
                     </div>
                 )}
 
                 <div className="space-y-1.5">
                     <h4
                         id={titleId}
-                        className="text-base sm:text-lg font-bold text-slate-900 dark:text-zinc-100"
+                        className="font-display text-xl font-medium text-[var(--text-primary)]"
                     >
                         {title}
                     </h4>
                     <p
                         id={descId}
-                        className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 leading-relaxed"
+                        className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed"
                     >
                         {description}
                     </p>
@@ -196,15 +201,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                         type="button"
                         disabled={loading}
                         onClick={onConfirm}
-                        style={
-                            !destructive
-                                ? { backgroundColor: 'var(--color-accent)' }
-                                : undefined
-                        }
-                        className={`w-full sm:flex-1 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold text-white transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1E2228] ${
+                        className={`w-full sm:flex-1 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
                             destructive
-                                ? 'bg-red-600 hover:bg-red-700 active:scale-[0.98] disabled:active:scale-100 shadow-md shadow-red-600/20 focus-visible:ring-red-500'
-                                : 'hover:brightness-110 active:scale-[0.98] disabled:active:scale-100 shadow-md focus-visible:ring-[var(--color-accent)]'
+                                ? 'bg-red-600 hover:bg-red-700 text-white active:scale-[0.98] disabled:active:scale-100 focus-visible:ring-red-500'
+                                : 'btn-accent focus-visible:ring-[var(--color-accent)]'
                         }`}
                     >
                         {loading ? (
@@ -222,7 +222,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                         type="button"
                         disabled={loading}
                         onClick={onCancel}
-                        className="w-full sm:flex-1 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#282D35] text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-700/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 dark:focus-visible:ring-zinc-500"
+                        className="btn-secondary w-full sm:flex-1 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
                     >
                         {cancelLabel}
                     </button>

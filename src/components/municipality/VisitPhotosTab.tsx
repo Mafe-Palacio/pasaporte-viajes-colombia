@@ -59,7 +59,8 @@ export const VisitPhotosTab: React.FC<VisitPhotosTabProps> = ({
         id: newId(),
         tripEntryId: trip.id,
         url: trackedObjectURL(file),
-        caption: file.name.replace(/\.[^/.]+$/, ''),
+        title: file.name.replace(/\.[^/.]+$/, '').slice(0, 120),
+        caption: '',
         uploadedAt: trip.tripDate
       });
     });
@@ -73,11 +74,11 @@ export const VisitPhotosTab: React.FC<VisitPhotosTabProps> = ({
     e.target.value = '';
   };
 
-  const handleCaptionChange = (photoId: string, caption: string) => {
+  const handlePhotoMetaChange = (photoId: string, patch: { title?: string; caption?: string }) => {
     onMarkDirty();
     onUpdateTrip({
       ...trip,
-      photos: photos.map((p) => (p.id === photoId ? { ...p, caption } : p))
+      photos: photos.map((p) => (p.id === photoId ? { ...p, ...patch } : p))
     });
   };
 
@@ -186,13 +187,23 @@ export const VisitPhotosTab: React.FC<VisitPhotosTabProps> = ({
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-              <div className="p-2.5">
+              <div className="p-2.5 space-y-1.5">
                 <input
                   type="text"
                   maxLength={120}
+                  value={photo.title || ''}
+                  onChange={(e) => handlePhotoMetaChange(photo.id, { title: e.target.value })}
+                  placeholder="Título de la foto..."
+                  aria-label="Título de la fotografía"
+                  className="input-field w-full px-2.5 py-1.5 text-xs font-semibold"
+                />
+                <input
+                  type="text"
+                  maxLength={255}
                   value={photo.caption || ''}
-                  onChange={(e) => handleCaptionChange(photo.id, e.target.value)}
-                  placeholder="Añadir título o descripción..."
+                  onChange={(e) => handlePhotoMetaChange(photo.id, { caption: e.target.value })}
+                  placeholder="Descripción corta o contexto..."
+                  aria-label="Descripción de la fotografía"
                   className="input-field w-full px-2.5 py-1.5 text-xs"
                 />
               </div>

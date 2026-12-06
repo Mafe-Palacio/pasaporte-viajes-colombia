@@ -57,6 +57,9 @@ public class TripsController : ApiControllerBase
     [HttpPost]
     public async Task<ActionResult<TripDto>> Create(TripWriteRequest req, CancellationToken ct)
     {
+        if (req.EndDate.HasValue && req.EndDate.Value < req.TripDate!.Value)
+            return BadRequest(new { message = "La fecha de fin no puede ser anterior a la fecha de inicio del viaje." });
+
         if (!await _db.Municipalities.AnyAsync(m => m.Id == req.MunicipalityId, ct))
             return BadRequest(new { message = "El municipio no existe." });
 
@@ -71,13 +74,21 @@ public class TripsController : ApiControllerBase
                 if (existing.UserId != userId) return Conflict(new { message = "Ese Id ya está en uso." });
                 existing.MunicipalityId = req.MunicipalityId;
                 Apply(existing, req);
+                existing.UpdatedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync(ct);
                 var existingDto = await GetDtoAsync(clientId, ct);
                 return existingDto is null ? NotFound() : existingDto;
             }
         }
 
-        var trip = new TripEntry { UserId = userId, MunicipalityId = req.MunicipalityId };
+        var now = DateTime.UtcNow;
+        var trip = new TripEntry
+        {
+            UserId = userId,
+            MunicipalityId = req.MunicipalityId,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
         if (req.Id is { } newId) trip.Id = newId;
         Apply(trip, req);
 
@@ -97,6 +108,9 @@ public class TripsController : ApiControllerBase
     [HttpPut("{id:guid}")]
     public async Task<ActionResult<TripDto>> Update(Guid id, TripWriteRequest req, CancellationToken ct)
     {
+        if (req.EndDate.HasValue && req.EndDate.Value < req.TripDate!.Value)
+            return BadRequest(new { message = "La fecha de fin no puede ser anterior a la fecha de inicio del viaje." });
+
         var trip = await MyTrips().FirstOrDefaultAsync(t => t.Id == id, ct);
         if (trip is null) return NotFound();
 
@@ -106,6 +120,7 @@ public class TripsController : ApiControllerBase
 
         trip.MunicipalityId = req.MunicipalityId;
         Apply(trip, req);
+        trip.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
 
         var dto = await GetDtoAsync(id, ct);
@@ -214,16 +229,36 @@ public class TripsController : ApiControllerBase
             return BadRequest(new { message = "Solo se permiten imágenes .jpg, .png o .webp." });
 
         var url = await _photos.SaveAsync(CurrentUserId, file, ct);
+        var title = string.IsNullOrWhiteSpace(req.Title) ? null : req.Title.Trim();
+        var caption = string.IsNullOrWhiteSpace(req.Caption) ? null : req.Caption.Trim();
         var photo = new TripPhoto
         {
             TripEntryId = id,
             Url = url,
-            Caption = req.Caption ?? Path.GetFileNameWithoutExtension(file.FileName)
+            Title = title,
+            Caption = caption
         };
         _db.TripPhotos.Add(photo);
         await _db.SaveChangesAsync(ct);
 
-        return Ok(new PhotoDto(photo.Id, id, _photos.GetUrl(photo.Url), photo.Caption, photo.UploadedAt));
+        return Ok(new PhotoDto(photo.Id, id, _photos.GetUrl(photo.Url), photo.Title, photo.Caption, photo.UploadedAt));
+    }
+
+    [HttpPut("{id:guid}/photos/{photoId:guid}")]
+    [ProducesResponseType(typeof(PhotoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PhotoDto>> UpdatePhoto(
+        Guid id, Guid photoId, PhotoUpdateRequest req, CancellationToken ct)
+    {
+        var photo = await _db.TripPhotos
+            .FirstOrDefaultAsync(p => p.Id == photoId && p.TripEntryId == id && p.TripEntry.UserId == CurrentUserId, ct);
+        if (photo is null) return NotFound();
+
+        photo.Title = string.IsNullOrWhiteSpace(req.Title) ? null : req.Title.Trim();
+        photo.Caption = string.IsNullOrWhiteSpace(req.Caption) ? null : req.Caption.Trim();
+        await _db.SaveChangesAsync(ct);
+
+        return Ok(new PhotoDto(photo.Id, id, _photos.GetUrl(photo.Url), photo.Title, photo.Caption, photo.UploadedAt));
     }
 
     [HttpDelete("{id:guid}/photos/{photoId:guid}")]
@@ -244,8 +279,10 @@ public class TripsController : ApiControllerBase
     private static void Apply(TripEntry trip, TripWriteRequest req)
     {
         trip.TripDate = req.TripDate!.Value;
+        trip.EndDate = req.EndDate;
         trip.Label = req.Label?.Trim() ?? trip.Label;
         trip.Rating = req.Rating;
+        trip.Accommodation = string.IsNullOrWhiteSpace(req.Accommodation) ? null : req.Accommodation.Trim();
         trip.Summary = req.Summary;
         trip.FoodReview = req.FoodReview;
         trip.FavoriteDish = req.FavoriteDish;
@@ -256,5 +293,7 @@ public class TripsController : ApiControllerBase
         trip.TollCount = req.TollCount;
         trip.ClimateFeeling = req.ClimateFeeling;
         trip.ClimateNotes = req.ClimateNotes;
+        trip.WeatherAvgTempC = req.WeatherAvgTempC;
+        trip.WeatherCondition = string.IsNullOrWhiteSpace(req.WeatherCondition) ? null : req.WeatherCondition.Trim();
     }
 }

@@ -711,6 +711,12 @@ export function normalizeDivipolaRecord(item: any): Municipality {
     lat: Number(lat.toFixed(5)),
     lng: Number(lng.toFixed(5)),
     isVisited: false,
+    thermalFloor:
+      typeof item.piso_termico === 'string' && item.piso_termico.trim()
+        ? item.piso_termico.trim()
+        : typeof item.thermalFloor === 'string' && item.thermalFloor.trim()
+          ? item.thermalFloor.trim()
+          : null,
     trips: [],
     coverPhoto: '',
     description: curated?.description || '',

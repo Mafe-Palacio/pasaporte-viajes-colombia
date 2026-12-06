@@ -301,20 +301,49 @@ export const VisitRouteWeatherTab: React.FC<VisitRouteWeatherTabProps> = ({
               Este municipio no cuenta con coordenadas para consultar el clima histórico.
             </p>
           ) : weatherError || !weatherData ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-[var(--text-secondary)]">
-                No se pudo obtener el clima histórico en este momento. Puedes continuar guardando tu
-                percepción personal.
-              </p>
-              <button
-                type="button"
-                onClick={onRetryWeather}
-                className="btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Reintentar</span>
-              </button>
-            </div>
+            typeof trip.weatherAvgTempC === 'number' || Boolean(trip.weatherCondition) ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-xl accent-feedback-badge flex items-center justify-center flex-shrink-0">
+                    <CloudSun className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">
+                      {trip.weatherCondition || 'Clima registrado'}
+                    </p>
+                    <p className="font-mono-data text-xs text-[var(--text-muted)]">
+                      {typeof trip.weatherAvgTempC === 'number'
+                        ? `Media ${trip.weatherAvgTempC} °C · `
+                        : ''}
+                      Guardado en tu bitácora
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRetryWeather}
+                  className="btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Actualizar</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[var(--text-secondary)]">
+                  No se pudo obtener el clima histórico en este momento. Puedes continuar guardando tu
+                  percepción personal.
+                </p>
+                <button
+                  type="button"
+                  onClick={onRetryWeather}
+                  className="btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Reintentar</span>
+                </button>
+              </div>
+            )
           ) : (
             <>
               <div className="flex items-center gap-3">

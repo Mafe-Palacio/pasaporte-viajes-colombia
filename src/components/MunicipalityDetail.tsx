@@ -121,7 +121,10 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
 
   const [showNewVisitModal, setShowNewVisitModal] = useState(false);
   const [newVisitDate, setNewVisitDate] = useState(getTodayIsoDate);
+  const [newVisitEndDate, setNewVisitEndDate] = useState('');
+  const [newVisitAccommodation, setNewVisitAccommodation] = useState('');
   const [newVisitSummary, setNewVisitSummary] = useState('');
+  const [newVisitDateError, setNewVisitDateError] = useState<string | null>(null);
 
   const [showStoryModal, setShowStoryModal] = useState(false);
   const [isGeneratingStory, setIsGeneratingStory] = useState(false);
@@ -149,8 +152,37 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
     retry: retryWeather,
     isFuture: weatherIsFuture,
     hasCoordinates: weatherHasCoords
-  } = useTripWeather(municipality, currentTrip?.tripDate);
-  const suggestedThermalFloor = suggestThermalFloor(weatherData?.elevationM);
+  } = useTripWeather(municipality, isHome ? null : currentTrip?.tripDate);
+  const suggestedThermalFloor =
+    ((municipality.thermalFloor as ReturnType<typeof suggestThermalFloor>) || null) ??
+    weatherData?.suggestedThermalFloor ??
+    suggestThermalFloor(weatherData?.elevationM);
+
+  // Persiste el clima histórico obtenido del backend en la visita (WeatherAvgTempC y WeatherCondition)
+  // para que quede guardado en PostgreSQL y no dependa de Open-Meteo en futuras visitas.
+  const persistedWeatherKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (isHome || !currentTrip || !weatherData) return;
+
+    const alreadySaved =
+      typeof currentTrip.weatherAvgTempC === 'number' &&
+      Boolean(currentTrip.weatherCondition && currentTrip.weatherCondition.trim().length > 0);
+    if (alreadySaved) return;
+
+    const key = `${currentTrip.id}:${currentTrip.tripDate}`;
+    if (persistedWeatherKeyRef.current === key) return;
+    persistedWeatherKeyRef.current = key;
+
+    const avgTemp = Math.round(weatherData.tempMean * 10) / 10;
+    const condition = weatherData.description.trim().slice(0, 50) || null;
+    if (!condition && !Number.isFinite(avgTemp)) return;
+
+    onSaveTrip({
+      ...currentTrip,
+      weatherAvgTempC: Number.isFinite(avgTemp) ? avgTemp : null,
+      weatherCondition: condition
+    });
+  }, [isHome, currentTrip, weatherData, onSaveTrip]);
 
   const firstTripPhotoUrl = useMemo(() => {
     if (currentTrip?.photos?.length && currentTrip.photos[0]?.url) return currentTrip.photos[0].url;
@@ -208,13 +240,23 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
 
   const openNewVisitModal = () => {
     setNewVisitDate(getTodayIsoDate());
+    setNewVisitEndDate('');
+    setNewVisitAccommodation('');
     setNewVisitSummary('');
+    setNewVisitDateError(null);
     setShowNewVisitModal(true);
   };
 
   const handleAddNewTrip = (e: React.FormEvent) => {
     e.preventDefault();
+    if (newVisitEndDate && newVisitEndDate < newVisitDate) {
+      setNewVisitDateError('La fecha de regreso no puede ser anterior a la fecha de inicio.');
+      return;
+    }
+    setNewVisitDateError(null);
     const formattedDate = formatSafePassportDate(newVisitDate);
+    const formattedEndDate = newVisitEndDate ? formatSafePassportDate(newVisitEndDate) : null;
+    const accommodation = newVisitAccommodation.trim() || null;
     const newTripId = newId();
     const newTrip: TripEntry = {
       id: newTripId,
@@ -223,8 +265,10 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
       departmentName: municipality.departmentName,
       userId: '',
       tripDate: formattedDate,
+      endDate: formattedEndDate,
       label: `Visita ${trips.length + 1}: ${formattedDate}`,
       rating: 5,
+      accommodation,
       summary: newVisitSummary.trim(),
       foodReview: '',
       favoriteDish: '',
@@ -543,7 +587,9 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                   </h1>
 
                   <p className="font-mono-data text-xs text-[var(--text-secondary)]">
-                    Visita {safeIndex + 1} · {currentTrip.tripDate} · ★ {currentTrip.rating}/5
+                    Visita {safeIndex + 1} · {currentTrip.tripDate}
+                    {currentTrip.endDate ? ` – ${currentTrip.endDate}` : ''} · ★ {currentTrip.rating}/5
+                    {currentTrip.accommodation ? ` · ${currentTrip.accommodation}` : ''}
                   </p>
                 </div>
               </div>
@@ -691,6 +737,8 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                 dirty={dirtyTabs.experiencia}
                 isSaving={isSaving}
                 hasSyncProblem={hasSyncProblem}
+                formatSafePassportDate={formatSafePassportDate}
+                passportToIsoDate={passportToIsoDate}
                 onUpdateTrip={onSaveTrip}
                 onMarkDirty={() => markTabDirty('experiencia')}
                 onDone={() => handleTabDone('experiencia')}
@@ -771,27 +819,82 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
               </button>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="new-visit-date"
+                  className="block text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  Fecha de inicio
+                </label>
+                <div className="relative">
+                  <Calendar
+                    className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="new-visit-date"
+                    type="date"
+                    value={newVisitDate}
+                    onChange={(e) => {
+                      setNewVisitDate(e.target.value);
+                      setNewVisitDateError(null);
+                    }}
+                    className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="new-visit-end-date"
+                  className="block text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  Fecha de regreso <span className="font-normal text-[var(--text-muted)]">(opcional)</span>
+                </label>
+                <div className="relative">
+                  <Calendar
+                    className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="new-visit-end-date"
+                    type="date"
+                    min={newVisitDate}
+                    value={newVisitEndDate}
+                    onChange={(e) => {
+                      setNewVisitEndDate(e.target.value);
+                      setNewVisitDateError(null);
+                    }}
+                    className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {newVisitDateError && (
+              <p role="alert" className="text-xs font-medium text-[var(--color-danger)]">
+                {newVisitDateError}
+              </p>
+            )}
+
             <div className="space-y-1.5">
               <label
-                htmlFor="new-visit-date"
+                htmlFor="new-visit-accommodation"
                 className="block text-xs font-semibold text-[var(--text-secondary)]"
               >
-                Fecha de la visita
+                Hospedaje <span className="font-normal text-[var(--text-muted)]">(opcional)</span>
               </label>
-              <div className="relative">
-                <Calendar
-                  className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="new-visit-date"
-                  type="date"
-                  value={newVisitDate}
-                  onChange={(e) => setNewVisitDate(e.target.value)}
-                  className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
-                  required
-                />
-              </div>
+              <input
+                id="new-visit-accommodation"
+                type="text"
+                maxLength={150}
+                value={newVisitAccommodation}
+                onChange={(e) => setNewVisitAccommodation(e.target.value)}
+                placeholder="Ej. Hotel boutique, finca cafetera, pasadía..."
+                className="input-field w-full px-3.5 py-2.5 text-sm"
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -979,8 +1082,14 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
             )}
           </div>
 
-          <div className="text-center text-white/90 text-xs sm:text-sm max-w-2xl mx-auto">
-            {lightboxPhoto.caption || `${municipality.name}, ${municipality.departmentName}`}
+          <div className="text-center text-white/90 text-xs sm:text-sm max-w-2xl mx-auto space-y-0.5">
+            {lightboxPhoto.title && (
+              <p className="font-semibold text-white">{lightboxPhoto.title}</p>
+            )}
+            <p className={lightboxPhoto.title ? 'text-white/75 text-xs' : ''}>
+              {lightboxPhoto.caption ||
+                (!lightboxPhoto.title ? `${municipality.name}, ${municipality.departmentName}` : '')}
+            </p>
           </div>
         </div>
       )}

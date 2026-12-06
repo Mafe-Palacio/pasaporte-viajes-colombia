@@ -49,7 +49,8 @@ public record DepartmentDto
 
 public record MunicipalityDto(
     string Id, string Name, string DepartmentId, string DepartmentName,
-    double Latitude, double Longitude, bool IsVisited, bool IsHome, int TripsCount);
+    double Latitude, double Longitude, bool IsVisited, bool IsHome, int TripsCount,
+    string? ThermalFloor);
 
 // ───────────── Trips ─────────────
 
@@ -59,8 +60,10 @@ public class TripWriteRequest
     public Guid? Id { get; set; }
     [Required, MaxLength(5)] public string MunicipalityId { get; set; } = string.Empty;
     [Required] public DateOnly? TripDate { get; set; }
+    public DateOnly? EndDate { get; set; }
     [MaxLength(100)] public string? Label { get; set; }
     [Range(1, 5)] public int Rating { get; set; } = 5;
+    [MaxLength(150)] public string? Accommodation { get; set; }
     public string? Summary { get; set; }
     public string? FoodReview { get; set; }
     public string? FavoriteDish { get; set; }
@@ -72,6 +75,8 @@ public class TripWriteRequest
 
     [MaxLength(20)] public string? ClimateFeeling { get; set; }
     [MaxLength(1000)] public string? ClimateNotes { get; set; }
+    [Range(-99.9, 99.9)] public decimal? WeatherAvgTempC { get; set; }
+    [MaxLength(50)] public string? WeatherCondition { get; set; }
 }
 
 public class ExpenseWriteRequest
@@ -87,12 +92,19 @@ public class ExpenseWriteRequest
 public class PhotoUploadRequest
 {
     [Required] public IFormFile File { get; set; } = null!;
+    [MaxLength(120)] public string? Title { get; set; }
+    [MaxLength(255)] public string? Caption { get; set; }
+}
+
+public class PhotoUpdateRequest
+{
+    [MaxLength(120)] public string? Title { get; set; }
     [MaxLength(255)] public string? Caption { get; set; }
 }
 
 public record ExpenseDto(Guid Id, Guid TripEntryId, string Category, decimal AmountCop, DateOnly Date, string? Notes);
 
-public record PhotoDto(Guid Id, Guid TripEntryId, string Url, string? Caption, DateTime UploadedAt);
+public record PhotoDto(Guid Id, Guid TripEntryId, string Url, string? Title, string? Caption, DateTime UploadedAt);
 
 public class TripDto
 {
@@ -102,8 +114,10 @@ public class TripDto
     public string DepartmentId { get; set; } = string.Empty;
     public string DepartmentName { get; set; } = string.Empty;
     public DateOnly TripDate { get; set; }
+    public DateOnly? EndDate { get; set; }
     public string Label { get; set; } = string.Empty;
     public int Rating { get; set; }
+    public string? Accommodation { get; set; }
     public string? Summary { get; set; }
     public string? FoodReview { get; set; }
     public string? FavoriteDish { get; set; }
@@ -115,6 +129,9 @@ public class TripDto
 
     public string? ClimateFeeling { get; set; }
     public string? ClimateNotes { get; set; }
+    public decimal? WeatherAvgTempC { get; set; }
+    public string? WeatherCondition { get; set; }
+    public DateTime UpdatedAt { get; set; }
     public decimal TotalSpentCop { get; set; }
     public List<ExpenseDto> Expenses { get; set; } = new();
     public List<PhotoDto> Photos { get; set; } = new();
@@ -128,8 +145,10 @@ public class TripDto
         DepartmentId = t.Municipality.DepartmentId,
         DepartmentName = t.Municipality.Department.Name,
         TripDate = t.TripDate,
+        EndDate = t.EndDate,
         Label = t.Label,
         Rating = t.Rating,
+        Accommodation = t.Accommodation,
         Summary = t.Summary,
         FoodReview = t.FoodReview,
         FavoriteDish = t.FavoriteDish,
@@ -140,6 +159,9 @@ public class TripDto
         TollCount = t.TollCount,
         ClimateFeeling = t.ClimateFeeling,
         ClimateNotes = t.ClimateNotes,
+        WeatherAvgTempC = t.WeatherAvgTempC,
+        WeatherCondition = t.WeatherCondition,
+        UpdatedAt = t.UpdatedAt,
         TotalSpentCop = t.Expenses.Sum(e => (decimal?)e.AmountCop) ?? 0m,
         Expenses = t.Expenses
             .OrderBy(e => e.Date)
@@ -147,7 +169,7 @@ public class TripDto
             .ToList(),
         Photos = t.Photos
             .OrderByDescending(p => p.UploadedAt)
-            .Select(p => new PhotoDto(p.Id, p.TripEntryId, p.Url, p.Caption, p.UploadedAt))
+            .Select(p => new PhotoDto(p.Id, p.TripEntryId, p.Url, p.Title, p.Caption, p.UploadedAt))
             .ToList()
     };
 }
@@ -167,3 +189,23 @@ public record ReportSummaryDto(
     List<CategorySpendDto> SpentByCategory,
     List<DepartmentSpendDto> SpentByDepartment,
     List<DepartmentDto> Departments);
+
+// ───────────── Weather ─────────────
+
+public record HistoricalWeatherDto(
+    decimal WeatherAvgTempC,
+    string WeatherCondition,
+    decimal TempMaxC,
+    decimal TempMinC,
+    decimal PrecipitationMm,
+    decimal WindMaxKmh,
+    int WeatherCode,
+    string Icon,
+    int? ElevationM,
+    string? SuggestedThermalFloor);
+
+public record HistoricalWeatherResponse(
+    string MunicipalityId,
+    DateOnly Date,
+    string? ThermalFloor,
+    HistoricalWeatherDto? Weather);

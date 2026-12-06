@@ -41,9 +41,13 @@ function hasValidCoordinates(lat?: number | null, lng?: number | null): lat is n
 }
 
 export function useTripWeather(
-    municipality: Pick<Municipality, 'latitude' | 'longitude' | 'lat' | 'lng'> | null | undefined,
+    municipality:
+        | Pick<Municipality, 'id' | 'code' | 'latitude' | 'longitude' | 'lat' | 'lng'>
+        | null
+        | undefined,
     tripDate?: string | null
 ): UseTripWeatherResult {
+    const code = (municipality?.code || municipality?.id || '').trim();
     const lat = municipality?.latitude ?? municipality?.lat;
     const lng = municipality?.longitude ?? municipality?.lng;
     const validCoords = hasValidCoordinates(lat, lng);
@@ -60,7 +64,7 @@ export function useTripWeather(
     }, []);
 
     useEffect(() => {
-        if (!validCoords || !isoDate || isFuture) {
+        if (!code || !validCoords || !isoDate || isFuture) {
             setData(null);
             setLoading(false);
             setError(null);
@@ -71,7 +75,7 @@ export function useTripWeather(
         setLoading(true);
         setError(null);
 
-        getTripWeather(lat, lng, isoDate)
+        getTripWeather(code, isoDate)
             .then((result) => {
                 if (cancelled) return;
                 if (result) {
@@ -93,7 +97,7 @@ export function useTripWeather(
         return () => {
             cancelled = true;
         };
-    }, [validCoords, lat, lng, isoDate, isFuture, attempt]);
+    }, [code, validCoords, isoDate, isFuture, attempt]);
 
     return {
         data,

@@ -70,6 +70,9 @@ public class Municipality
     public double Latitude { get; set; }
     public double Longitude { get; set; }
 
+    [MaxLength(20)]
+    public string? ThermalFloor { get; set; } // "caliente" | "templado" | "frio" | "paramo"
+
     public ICollection<TripEntry> TripEntries { get; set; } = new List<TripEntry>();
 }
 
@@ -90,12 +93,16 @@ public class TripEntry
     public ApplicationUser User { get; set; } = null!;
 
     public DateOnly TripDate { get; set; }
+    public DateOnly? EndDate { get; set; }
 
     [MaxLength(100)]
     public string Label { get; set; } = string.Empty; // "Visita 1"
 
     [Range(1, 5)]
     public int Rating { get; set; } = 5;
+
+    [MaxLength(150)]
+    public string? Accommodation { get; set; }
 
     public string? Summary { get; set; }
     public string? FoodReview { get; set; }
@@ -115,7 +122,14 @@ public class TripEntry
     [MaxLength(1000)]
     public string? ClimateNotes { get; set; }
 
+    [Column(TypeName = "numeric(4,1)")]
+    public decimal? WeatherAvgTempC { get; set; }
+
+    [MaxLength(50)]
+    public string? WeatherCondition { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<ExpenseLog> Expenses { get; set; } = new List<ExpenseLog>();
     public ICollection<TripPhoto> Photos { get; set; } = new List<TripPhoto>();
@@ -155,6 +169,9 @@ public class TripPhoto
 
     [Required, MaxLength(500)]
     public string Url { get; set; } = string.Empty;
+
+    [MaxLength(120)]
+    public string? Title { get; set; }
 
     [MaxLength(255)]
     public string? Caption { get; set; }

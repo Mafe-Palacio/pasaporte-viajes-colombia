@@ -1,5 +1,5 @@
-import React from 'react';
-import { Star, Utensils, BookOpen, BookmarkCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Star, Utensils, BookOpen, BookmarkCheck, Calendar, BedDouble } from 'lucide-react';
 import { Municipality, TripEntry } from '../../types';
 import { DoneButton } from '../DoneButton';
 
@@ -9,6 +9,8 @@ interface VisitExperienceTabProps {
   dirty: boolean;
   isSaving: boolean;
   hasSyncProblem: boolean;
+  formatSafePassportDate: (iso: string) => string;
+  passportToIsoDate: (val?: string) => string;
   onUpdateTrip: (next: TripEntry) => void;
   onMarkDirty: () => void;
   onDone: () => void;
@@ -25,20 +27,140 @@ export const VisitExperienceTab: React.FC<VisitExperienceTabProps> = ({
   dirty,
   isSaving,
   hasSyncProblem,
+  formatSafePassportDate,
+  passportToIsoDate,
   onUpdateTrip,
   onMarkDirty,
   onDone,
   onRetrySync
 }) => {
+  const [dateError, setDateError] = useState<string | null>(null);
+  const startIso = passportToIsoDate(trip.tripDate);
+  const endIso = trip.endDate ? passportToIsoDate(trip.endDate) : '';
+
   const updateField = (patch: Partial<TripEntry>) => {
     onMarkDirty();
     onUpdateTrip({ ...trip, ...patch });
   };
 
+  const handleStartDateChange = (iso: string) => {
+    if (!iso) return;
+    const formatted = formatSafePassportDate(iso);
+    if (endIso && endIso < iso) {
+      setDateError('La fecha de regreso se ajustó porque era anterior a la de inicio.');
+      updateField({ tripDate: formatted, endDate: formatted });
+      return;
+    }
+    setDateError(null);
+    updateField({ tripDate: formatted });
+  };
+
+  const handleEndDateChange = (iso: string) => {
+    if (!iso) {
+      setDateError(null);
+      updateField({ endDate: null });
+      return;
+    }
+    if (iso < startIso) {
+      setDateError('La fecha de regreso no puede ser anterior a la fecha de inicio.');
+      return;
+    }
+    setDateError(null);
+    updateField({ endDate: formatSafePassportDate(iso) });
+  };
+
   return (
     <div className="surface-card p-5 sm:p-6 space-y-6">
+      {/* 0. Fechas y hospedaje */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-2">
+          <BedDouble className="w-4 h-4 text-accent-readable" strokeWidth={1.75} aria-hidden="true" />
+          <div>
+            <h3 className="text-base font-semibold text-[var(--text-primary)]">
+              Fechas y hospedaje
+            </h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              Duración del viaje y lugar donde te alojaste en {municipality.name}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-3 space-y-1.5">
+            <label
+              htmlFor="trip-start-date"
+              className="block text-xs font-semibold text-[var(--text-secondary)]"
+            >
+              Fecha de inicio
+            </label>
+            <div className="relative">
+              <Calendar
+                className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="trip-start-date"
+                type="date"
+                value={startIso}
+                onChange={(e) => handleStartDateChange(e.target.value)}
+                className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-3 space-y-1.5">
+            <label
+              htmlFor="trip-end-date"
+              className="block text-xs font-semibold text-[var(--text-secondary)]"
+            >
+              Fecha de regreso <span className="font-normal text-[var(--text-muted)]">(opcional)</span>
+            </label>
+            <div className="relative">
+              <Calendar
+                className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="trip-end-date"
+                type="date"
+                min={startIso}
+                value={endIso}
+                onChange={(e) => handleEndDateChange(e.target.value)}
+                className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-6 space-y-1.5">
+            <label
+              htmlFor="trip-accommodation"
+              className="block text-xs font-semibold text-[var(--text-secondary)]"
+            >
+              Hospedaje <span className="font-normal text-[var(--text-muted)]">(opcional)</span>
+            </label>
+            <input
+              id="trip-accommodation"
+              type="text"
+              maxLength={150}
+              value={trip.accommodation || ''}
+              onChange={(e) =>
+                updateField({ accommodation: e.target.value.trim() ? e.target.value : null })
+              }
+              placeholder="Ej. Finca cafetera El Mirador, Hotel boutique, pasadía..."
+              className="input-field w-full px-3.5 py-2.5 text-sm"
+            />
+          </div>
+        </div>
+
+        {dateError && (
+          <p role="alert" className="text-xs font-medium text-[var(--color-danger)]">
+            {dateError}
+          </p>
+        )}
+      </section>
+
       {/* 1. Anécdotas e historia */}
-      <section className="space-y-3">
+      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-accent-readable" strokeWidth={1.75} aria-hidden="true" />

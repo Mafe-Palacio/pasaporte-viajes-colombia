@@ -17,7 +17,7 @@ namespace ColombiaTravel.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -158,6 +158,10 @@ namespace ColombiaTravel.Api.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<string>("ThermalFloor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DepartmentId");
@@ -170,6 +174,10 @@ namespace ColombiaTravel.Api.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Accommodation")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<string>("ClimateFeeling")
                         .HasMaxLength(20)
@@ -184,6 +192,9 @@ namespace ColombiaTravel.Api.Migrations
 
                     b.Property<string>("DoNotForgetNotes")
                         .HasColumnType("text");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("FavoriteDish")
                         .HasColumnType("text");
@@ -222,8 +233,19 @@ namespace ColombiaTravel.Api.Migrations
                     b.Property<DateOnly>("TripDate")
                         .HasColumnType("date");
 
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal?>("WeatherAvgTempC")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)");
+
+                    b.Property<string>("WeatherCondition")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.HasKey("Id");
 
@@ -245,6 +267,10 @@ namespace ColombiaTravel.Api.Migrations
                     b.Property<string>("Caption")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<Guid>("TripEntryId")
                         .HasColumnType("uuid");

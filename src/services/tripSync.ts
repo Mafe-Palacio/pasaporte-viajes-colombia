@@ -12,7 +12,7 @@ import { getTrackedFile, releaseTrackedFile } from './photoFiles';
 interface Snapshot {
     scalars: string; // el viaje serializado, para detectar cambios
     expenses: Map<string, string>; // id -> huella del gasto
-    photoIds: Set<string>;
+    photos: Map<string, string>; // id -> huella de título/descripción de la foto
 }
 
 interface Deps {
@@ -43,7 +43,7 @@ export class TripSync {
             this.snapshots.set(trip.id, {
                 scalars: JSON.stringify(api.tripToWrite(trip, this.deps.codeById)),
                 expenses: new Map(trip.expenses.map((e) => [e.id, this.fingerprint(e, trip.tripDate)])),
-                photoIds: new Set(trip.photos.map((p) => p.id))
+                photos: new Map(trip.photos.map((p) => [p.id, this.photoFingerprint(p)]))
             });
         }
     }
@@ -147,6 +147,13 @@ export class TripSync {
         return JSON.stringify(api.expenseToWrite(e, tripDate));
     }
 
+    private photoFingerprint(p: Pick<TripPhoto, 'title' | 'caption'>) {
+        return JSON.stringify({
+            title: (p.title ?? '').trim().slice(0, 120),
+            caption: (p.caption ?? '').trim().slice(0, 255)
+        });
+    }
+
     private async sync(tripId: string): Promise<void> {
         const trip = this.deps.getTrip(tripId);
         if (!trip) return;
@@ -157,7 +164,7 @@ export class TripSync {
         let snap = this.snapshots.get(tripId);
         if (!snap) {
             await api.createTrip({ ...body, id: tripId });
-            snap = { scalars: bodyJson, expenses: new Map(), photoIds: new Set() };
+            snap = { scalars: bodyJson, expenses: new Map(), photos: new Map() };
             this.snapshots.set(tripId, snap);
         } else if (snap.scalars !== bodyJson) {
             await api.updateTrip(tripId, body);
@@ -184,23 +191,32 @@ export class TripSync {
             }
         }
 
-        // 3) Fotos: primero se borran las quitadas, luego se suben las nuevas
+        // 3) Fotos: primero se borran las quitadas, luego se suben las nuevas o se actualiza título/descripción
         const latest = this.deps.getTrip(tripId) ?? trip;
         const currentPhotoIds = new Set(latest.photos.map((p) => p.id));
-        for (const knownId of [...snap.photoIds]) {
+        for (const knownId of [...snap.photos.keys()]) {
             if (!currentPhotoIds.has(knownId)) {
                 await api.deletePhoto(tripId, knownId);
-                snap.photoIds.delete(knownId);
+                snap.photos.delete(knownId);
             }
         }
         for (const photo of latest.photos) {
-            if (snap.photoIds.has(photo.id)) continue;
+            const fp = this.photoFingerprint(photo);
+            const knownFp = snap.photos.get(photo.id);
+            if (knownFp !== undefined) {
+                if (knownFp !== fp) {
+                    await api.updatePhoto(tripId, photo.id, photo.title, photo.caption);
+                    snap.photos.set(photo.id, fp);
+                }
+                continue;
+            }
             const file = getTrackedFile(photo.url);
             if (!file) continue; // no es una foto local nueva
-            const saved = await api.uploadPhoto(tripId, file, photo.caption);
-            snap.photoIds.add(saved.id);
+            const saved = await api.uploadPhoto(tripId, file, photo.title, photo.caption);
+            const frontPhoto = api.apiPhotoToFront(saved);
+            snap.photos.set(saved.id, this.photoFingerprint(frontPhoto));
             releaseTrackedFile(photo.url);
-            this.deps.onPhotoUploaded(tripId, photo.id, api.apiPhotoToFront(saved));
+            this.deps.onPhotoUploaded(tripId, photo.id, frontPhoto);
         }
     }
 }

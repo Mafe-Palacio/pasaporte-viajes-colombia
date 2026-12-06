@@ -32,6 +32,7 @@ export interface Municipality {
   lng?: number;
   isVisited: boolean;
   isHome?: boolean;
+  thermalFloor?: string | null;
   trips?: TripEntry[];
   coverPhoto?: string;
   description?: string;
@@ -52,7 +53,8 @@ export interface TripPhoto {
   id: string;
   tripEntryId: string;
   url: string;
-  caption?: string;
+  title?: string | null;
+  caption?: string | null;
   uploadedAt: string;
 }
 
@@ -71,9 +73,11 @@ export interface TripEntry {
   departmentName: string;
   userId: string;
   tripDate: string; // e.g. "10/Jul/2024"
+  endDate?: string | null;
   label: string; // e.g. "Visita 1"
   isHomeTrip?: boolean;
   rating: number; // 1-5
+  accommodation?: string | null;
   summary: string;
   foodReview: string;
   favoriteDish?: string;
@@ -86,6 +90,9 @@ export interface TripEntry {
   doNotForgetNotes: string;
   climateFeeling?: 'caliente' | 'templado' | 'frio' | 'paramo' | '';
   climateNotes?: string;
+  weatherAvgTempC?: number | null;
+  weatherCondition?: string | null;
+  updatedAt?: string;
   expenses: ExpenseLog[];
   photos: TripPhoto[];
 }

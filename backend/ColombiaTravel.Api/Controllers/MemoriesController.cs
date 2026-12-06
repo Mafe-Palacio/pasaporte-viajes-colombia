@@ -57,7 +57,9 @@ public class MemoriesController : ApiControllerBase
                 EF.Functions.ILike(t.Municipality.Name, like) ||
                 EF.Functions.ILike(t.Municipality.Department.Name, like) ||
                 EF.Functions.ILike(t.Label, like) ||
-                t.Photos.Any(p => p.Caption != null && EF.Functions.ILike(p.Caption, like)));
+                t.Photos.Any(p =>
+                    (p.Title != null && EF.Functions.ILike(p.Title, like)) ||
+                    (p.Caption != null && EF.Functions.ILike(p.Caption, like))));
         }
 
         var rows = await query
@@ -73,7 +75,7 @@ public class MemoriesController : ApiControllerBase
                 DepartmentName = t.Municipality.Department.Name,
                 Photos = t.Photos
                     .OrderByDescending(p => p.UploadedAt)
-                    .Select(p => new { p.Id, p.Url, p.Caption, p.UploadedAt })
+                    .Select(p => new { p.Id, p.Url, p.Title, p.Caption, p.UploadedAt })
                     .ToList()
             })
             .ToListAsync(ct);
@@ -81,7 +83,7 @@ public class MemoriesController : ApiControllerBase
         var trips = rows.Select(r => new MemoryTripDto(
             r.Id, r.Label, r.TripDate, r.MunicipalityId, r.MunicipalityName,
             r.DepartmentId, r.DepartmentName,
-            r.Photos.Select(p => new PhotoDto(p.Id, r.Id, _photos.GetUrl(p.Url), p.Caption, p.UploadedAt)).ToList()
+            r.Photos.Select(p => new PhotoDto(p.Id, r.Id, _photos.GetUrl(p.Url), p.Title, p.Caption, p.UploadedAt)).ToList()
         )).ToList();
 
         return new MemoriesDto(

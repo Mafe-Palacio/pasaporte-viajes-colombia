@@ -43,7 +43,8 @@ public class GeoController : ApiControllerBase
                 m.Id, m.Name, m.DepartmentId, m.Department.Name, m.Latitude, m.Longitude,
                 m.Id == homeId || m.TripEntries.Any(t => t.UserId == userId),
                 m.Id == homeId,
-                m.TripEntries.Count(t => t.UserId == userId)))
+                m.TripEntries.Count(t => t.UserId == userId),
+                m.ThermalFloor))
             .ToListAsync(ct);
     }
 

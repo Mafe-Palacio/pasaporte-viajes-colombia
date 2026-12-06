@@ -310,6 +310,7 @@ export interface ApiPhoto {
     id: string;
     tripEntryId: string;
     url: string;
+    title?: string | null;
     caption?: string | null;
     uploadedAt: string;
 }
@@ -321,8 +322,10 @@ export interface ApiTrip {
     departmentId: string;
     departmentName: string;
     tripDate: string;
+    endDate?: string | null;
     label: string;
     rating: number;
+    accommodation?: string | null;
     summary?: string | null;
     foodReview?: string | null;
     favoriteDish?: string | null;
@@ -333,6 +336,9 @@ export interface ApiTrip {
     tollCount: number;
     climateFeeling?: string | null;
     climateNotes?: string | null;
+    weatherAvgTempC?: number | null;
+    weatherCondition?: string | null;
+    updatedAt?: string;
     expenses: ApiExpense[];
     photos: ApiPhoto[];
 }
@@ -341,8 +347,10 @@ export interface TripWrite {
     id?: string;
     municipalityId: string;
     tripDate: string;
+    endDate?: string | null;
     label: string;
     rating: number;
+    accommodation?: string | null;
     summary: string;
     foodReview: string;
     favoriteDish: string;
@@ -353,6 +361,28 @@ export interface TripWrite {
     tollCount: number;
     climateFeeling: string | null;
     climateNotes: string | null;
+    weatherAvgTempC: number | null;
+    weatherCondition: string | null;
+}
+
+export interface ApiHistoricalWeather {
+    weatherAvgTempC: number;
+    weatherCondition: string;
+    tempMaxC: number;
+    tempMinC: number;
+    precipitationMm: number;
+    windMaxKmh: number;
+    weatherCode: number;
+    icon: string;
+    elevationM: number | null;
+    suggestedThermalFloor: string | null;
+}
+
+export interface ApiHistoricalWeatherResponse {
+    municipalityId: string;
+    date: string;
+    thermalFloor: string | null;
+    weather: ApiHistoricalWeather | null;
 }
 
 export interface ExpenseWrite {
@@ -376,11 +406,21 @@ export const updateExpense = (tripId: string, expenseId: string, body: ExpenseWr
 export const deleteExpense = (tripId: string, expenseId: string) =>
     request<void>(`/trips/${tripId}/expenses/${expenseId}`, { method: 'DELETE' });
 
-export function uploadPhoto(tripId: string, file: File, caption?: string) {
+export function uploadPhoto(tripId: string, file: File, title?: string | null, caption?: string | null) {
     const form = new FormData();
     form.append('File', file);
-    if (caption) form.append('Caption', caption.slice(0, 255));
+    if (title && title.trim()) form.append('Title', title.trim().slice(0, 120));
+    if (caption && caption.trim()) form.append('Caption', caption.trim().slice(0, 255));
     return request<ApiPhoto>(`/trips/${tripId}/photos`, { method: 'POST', form });
+}
+export function updatePhoto(tripId: string, photoId: string, title?: string | null, caption?: string | null) {
+    return request<ApiPhoto>(`/trips/${tripId}/photos/${photoId}`, {
+        method: 'PUT',
+        body: {
+            title: title && title.trim() ? title.trim().slice(0, 120) : null,
+            caption: caption && caption.trim() ? caption.trim().slice(0, 255) : null
+        }
+    });
 }
 export const deletePhoto = (tripId: string, photoId: string) =>
     request<void>(`/trips/${tripId}/photos/${photoId}`, { method: 'DELETE' });
@@ -388,6 +428,11 @@ export const deletePhoto = (tripId: string, photoId: string) =>
 export const setHome = (municipalityCode: string) =>
     request<void>(`/geo/home/${municipalityCode}`, { method: 'PUT' });
 export const clearHome = () => request<void>('/geo/home', { method: 'DELETE' });
+
+export const getHistoricalWeather = (municipalityCode: string, isoDate: string) => {
+    const params = new URLSearchParams({ municipalityId: municipalityCode, date: isoDate });
+    return request<ApiHistoricalWeatherResponse>(`/weather/historical?${params.toString()}`);
+};
 
 // ───────────────────────── Conversión front <-> API ─────────────────────────
 
@@ -438,11 +483,27 @@ export function tripToWrite(trip: TripEntry, codeById: Map<string, string>): Tri
         trip.climateNotes && trip.climateNotes.trim().length > 0
             ? trip.climateNotes.slice(0, 1000)
             : null;
+    const weatherAvgTempC =
+        typeof trip.weatherAvgTempC === 'number' && Number.isFinite(trip.weatherAvgTempC)
+            ? Math.round(trip.weatherAvgTempC * 10) / 10
+            : null;
+    const weatherCondition =
+        trip.weatherCondition && trip.weatherCondition.trim().length > 0
+            ? trip.weatherCondition.trim().slice(0, 50)
+            : null;
+    const accommodation =
+        trip.accommodation && trip.accommodation.trim().length > 0
+            ? trip.accommodation.trim().slice(0, 150)
+            : null;
+    const endDate =
+        trip.endDate && trip.endDate.trim().length > 0 ? passportToIso(trip.endDate) : null;
     return {
         municipalityId: codeById.get(trip.municipalityId) ?? trip.municipalityId,
         tripDate: passportToIso(trip.tripDate),
+        endDate,
         label: (trip.label || 'Visita').slice(0, 100),
         rating: clamp(Math.round(trip.rating || 5), 1, 5),
+        accommodation,
         summary: trip.summary ?? '',
         foodReview: trip.foodReview ?? '',
         favoriteDish: trip.favoriteDish ?? '',
@@ -452,7 +513,9 @@ export function tripToWrite(trip: TripEntry, codeById: Map<string, string>): Tri
         transportNotes: trip.transport?.notes ?? trip.transportNotes ?? '',
         tollCount: clamp(Math.round(tollCount || 0), 0, 100),
         climateFeeling,
-        climateNotes
+        climateNotes,
+        weatherAvgTempC,
+        weatherCondition
     };
 }
 
@@ -471,6 +534,7 @@ export function apiPhotoToFront(p: ApiPhoto): TripPhoto {
         id: p.id,
         tripEntryId: p.tripEntryId,
         url: resolvePhotoUrl(p.url),
+        title: p.title ?? '',
         caption: p.caption ?? '',
         uploadedAt: isoToPassport(p.uploadedAt)
     };
@@ -495,8 +559,10 @@ export function apiTripToFront(
         departmentName: t.departmentName,
         userId,
         tripDate: isoToPassport(t.tripDate),
+        endDate: t.endDate ? isoToPassport(t.endDate) : null,
         label: t.label,
         rating: t.rating,
+        accommodation: t.accommodation ?? null,
         summary: t.summary ?? '',
         foodReview: t.foodReview ?? '',
         favoriteDish: t.favoriteDish ?? '',
@@ -509,6 +575,9 @@ export function apiTripToFront(
         doNotForgetNotes: t.doNotForgetNotes ?? '',
         climateFeeling,
         climateNotes: t.climateNotes ?? '',
+        weatherAvgTempC: t.weatherAvgTempC ?? null,
+        weatherCondition: t.weatherCondition ?? null,
+        updatedAt: t.updatedAt,
         expenses: t.expenses.map((e) => ({
             id: e.id,
             tripEntryId: e.tripEntryId,

@@ -39,6 +39,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Municipality>(e =>
         {
             e.HasIndex(m => m.DepartmentId);
+            e.Property(m => m.ThermalFloor).HasMaxLength(20);
             e.HasOne(m => m.Department)
              .WithMany(d => d.Municipalities)
              .HasForeignKey(m => m.DepartmentId)
@@ -49,6 +50,11 @@ public class AppDbContext : DbContext
         {
             e.HasIndex(t => new { t.UserId, t.MunicipalityId });
             e.HasIndex(t => t.TripDate);
+            e.Property(t => t.EndDate).HasColumnType("date");
+            e.Property(t => t.Accommodation).HasMaxLength(150);
+            e.Property(t => t.WeatherAvgTempC).HasPrecision(4, 1);
+            e.Property(t => t.WeatherCondition).HasMaxLength(50);
+            e.Property(t => t.UpdatedAt).IsRequired();
 
             // Restrict: no se debe poder borrar un municipio del catálogo con viajes
             e.HasOne(t => t.Municipality)
@@ -75,6 +81,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TripPhoto>(e =>
         {
             e.HasIndex(p => p.TripEntryId);
+            e.Property(p => p.Title).HasMaxLength(120);
             e.HasOne(p => p.TripEntry)
              .WithMany(t => t.Photos)
              .HasForeignKey(p => p.TripEntryId)

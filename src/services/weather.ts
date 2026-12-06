@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Municipality } from '../types';
+import { getHistoricalWeather, type ApiHistoricalWeather } from './api';
 
 export type ThermalFloor = 'caliente' | 'templado' | 'frio' | 'paramo';
 
@@ -23,6 +24,7 @@ export interface TripWeather {
     description: string;
     icon: WeatherIconName;
     elevationM: number | null;
+    suggestedThermalFloor?: ThermalFloor | null;
 }
 
 export interface UseTripWeatherResult {
@@ -31,10 +33,7 @@ export interface UseTripWeatherResult {
     error: string | null;
 }
 
-const REQUEST_TIMEOUT_MS = 8000;
-const SESSION_CACHE_PREFIX = 'pasaporte.weather.v1:';
-const DAILY_FIELDS =
-    'weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,wind_speed_10m_max';
+const SESSION_CACHE_PREFIX = 'pasaporte.weather.v2:';
 
 const MONTH_MAP: Record<string, number> = {
     ene: 1,
@@ -68,6 +67,19 @@ const MONTH_MAP: Record<string, number> = {
     diciembre: 12,
     dec: 12
 };
+
+const VALID_ICONS = new Set<WeatherIconName>([
+    'sun',
+    'cloud-sun',
+    'cloud',
+    'cloud-fog',
+    'cloud-drizzle',
+    'cloud-rain',
+    'snowflake',
+    'cloud-lightning'
+]);
+
+const VALID_FLOORS = new Set<ThermalFloor>(['caliente', 'templado', 'frio', 'paramo']);
 
 const memoryCache = new Map<string, TripWeather>();
 const inflightRequests = new Map<string, Promise<TripWeather | null>>();
@@ -139,15 +151,8 @@ function diffDaysFromToday(isoDate: string): number {
     return Math.round((todayMs - visitMs) / 86_400_000);
 }
 
-function hasValidCoordinates(lat?: number | null, lng?: number | null): lat is number {
-    if (typeof lat !== 'number' || typeof lng !== 'number') return false;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
-    if (lat === 0 && lng === 0) return false;
-    return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
-}
-
-function buildCacheKey(lat: number, lng: number, isoDate: string): string {
-    return `${lat.toFixed(4)},${lng.toFixed(4)},${isoDate}`;
+function buildCacheKey(municipalityCode: string, isoDate: string): string {
+    return `${municipalityCode}:${isoDate}`;
 }
 
 function readFromCache(key: string): TripWeather | null {
@@ -159,7 +164,7 @@ function readFromCache(key: string): TripWeather | null {
         const raw = window.sessionStorage.getItem(`${SESSION_CACHE_PREFIX}${key}`);
         if (!raw) return null;
         const parsed = JSON.parse(raw) as TripWeather;
-        if (parsed && typeof parsed.tempMax === 'number' && typeof parsed.description === 'string') {
+        if (parsed && typeof parsed.tempMean === 'number' && typeof parsed.description === 'string') {
             memoryCache.set(key, parsed);
             return parsed;
         }
@@ -231,111 +236,40 @@ export function describeWeather(
     return { description, icon };
 }
 
-interface OpenMeteoDailyResponse {
-    elevation?: number | null;
-    daily?: {
-        time?: string[];
-        weather_code?: Array<number | null>;
-        temperature_2m_max?: Array<number | null>;
-        temperature_2m_min?: Array<number | null>;
-        temperature_2m_mean?: Array<number | null>;
-        precipitation_sum?: Array<number | null>;
-        wind_speed_10m_max?: Array<number | null>;
-    };
-}
-
-function parseOpenMeteoResponse(payload: OpenMeteoDailyResponse): TripWeather | null {
-    const daily = payload?.daily;
-    if (!daily) return null;
-
-    const rawMax = daily.temperature_2m_max?.[0];
-    const rawMin = daily.temperature_2m_min?.[0];
-    const rawMean = daily.temperature_2m_mean?.[0];
-    const rawCode = daily.weather_code?.[0];
-    const rawPrecip = daily.precipitation_sum?.[0];
-    const rawWind = daily.wind_speed_10m_max?.[0];
-
-    const hasMax = typeof rawMax === 'number' && Number.isFinite(rawMax);
-    const hasMin = typeof rawMin === 'number' && Number.isFinite(rawMin);
-    const hasMean = typeof rawMean === 'number' && Number.isFinite(rawMean);
-
-    if (!hasMax && !hasMin && !hasMean) {
-        return null;
-    }
-
-    const tempMean = hasMean
-        ? rawMean
-        : hasMax && hasMin
-            ? (rawMax + rawMin) / 2
-            : hasMax
-                ? rawMax
-                : (rawMin as number);
-    const tempMax = hasMax ? rawMax : tempMean;
-    const tempMin = hasMin ? rawMin : tempMean;
-    const precipitationMm =
-        typeof rawPrecip === 'number' && Number.isFinite(rawPrecip) ? Math.max(0, rawPrecip) : 0;
-    const windMax = typeof rawWind === 'number' && Number.isFinite(rawWind) ? Math.max(0, rawWind) : 0;
-    const weatherCode =
-        typeof rawCode === 'number' && Number.isFinite(rawCode) ? Math.round(rawCode) : 0;
-    const elevationM =
-        typeof payload.elevation === 'number' && Number.isFinite(payload.elevation)
-            ? Math.round(payload.elevation)
-            : null;
-
-    const { description, icon } = describeWeather(weatherCode, windMax, precipitationMm);
+function mapApiWeather(
+    w: ApiHistoricalWeather,
+    fallbackFloor: string | null
+): TripWeather {
+    const icon: WeatherIconName = VALID_ICONS.has(w.icon as WeatherIconName)
+        ? (w.icon as WeatherIconName)
+        : 'cloud-sun';
+    const rawFloor = (w.suggestedThermalFloor ?? fallbackFloor) as ThermalFloor | null;
+    const suggestedThermalFloor = rawFloor && VALID_FLOORS.has(rawFloor) ? rawFloor : null;
 
     return {
-        tempMax: Math.round(tempMax * 10) / 10,
-        tempMin: Math.round(tempMin * 10) / 10,
-        tempMean: Math.round(tempMean * 10) / 10,
-        precipitationMm: Math.round(precipitationMm * 10) / 10,
-        windMax: Math.round(windMax * 10) / 10,
-        weatherCode,
-        description,
+        tempMax: w.tempMaxC,
+        tempMin: w.tempMinC,
+        tempMean: w.weatherAvgTempC,
+        precipitationMm: w.precipitationMm,
+        windMax: w.windMaxKmh,
+        weatherCode: w.weatherCode,
+        description: w.weatherCondition,
         icon,
-        elevationM
+        elevationM: w.elevationM,
+        suggestedThermalFloor
     };
 }
 
-async function fetchOpenMeteo(
-    baseUrl: string,
-    lat: number,
-    lng: number,
-    isoDate: string
-): Promise<TripWeather | null> {
-    const params = new URLSearchParams({
-        latitude: String(lat),
-        longitude: String(lng),
-        start_date: isoDate,
-        end_date: isoDate,
-        daily: DAILY_FIELDS,
-        timezone: 'America/Bogota'
-    });
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-    try {
-        const res = await fetch(`${baseUrl}?${params.toString()}`, {
-            method: 'GET',
-            signal: controller.signal
-        });
-        if (!res.ok) return null;
-        const json = (await res.json()) as OpenMeteoDailyResponse;
-        return parseOpenMeteoResponse(json);
-    } catch {
-        return null;
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
+/**
+ * Consulta el clima histórico a través del backend (`GET /api/weather/historical`),
+ * el cual aplica timeout estricto de 3 segundos contra Open-Meteo (RNF-06).
+ */
 export async function getTripWeather(
-    lat: number | null | undefined,
-    lng: number | null | undefined,
+    municipalityCode: string | null | undefined,
     dateInput: string | null | undefined
 ): Promise<TripWeather | null> {
-    if (!hasValidCoordinates(lat, lng)) return null;
+    const code = (municipalityCode ?? '').trim();
+    if (!code) return null;
 
     const isoDate = tripDateToIso(dateInput);
     if (!isoDate) return null;
@@ -343,7 +277,7 @@ export async function getTripWeather(
     const daysAgo = diffDaysFromToday(isoDate);
     if (daysAgo < 0) return null; // Fecha futura: aún no disponible
 
-    const cacheKey = buildCacheKey(lat, lng, isoDate);
+    const cacheKey = buildCacheKey(code, isoDate);
     const cached = readFromCache(cacheKey);
     if (cached) return cached;
 
@@ -351,36 +285,16 @@ export async function getTripWeather(
     if (inflight) return inflight;
 
     const task = (async (): Promise<TripWeather | null> => {
-        let result: TripWeather | null = null;
+        try {
+            const response = await getHistoricalWeather(code, isoDate);
+            if (!response?.weather) return null;
 
-        if (daysAgo > 7) {
-            result = await fetchOpenMeteo(
-                'https://archive-api.open-meteo.com/v1/archive',
-                lat,
-                lng,
-                isoDate
-            );
-            if (!result) {
-                result = await fetchOpenMeteo(
-                    'https://api.open-meteo.com/v1/forecast',
-                    lat,
-                    lng,
-                    isoDate
-                );
-            }
-        } else {
-            result = await fetchOpenMeteo(
-                'https://api.open-meteo.com/v1/forecast',
-                lat,
-                lng,
-                isoDate
-            );
+            const mapped = mapApiWeather(response.weather, response.thermalFloor);
+            writeToCache(cacheKey, mapped, daysAgo >= 1);
+            return mapped;
+        } catch {
+            return null;
         }
-
-        if (result) {
-            writeToCache(cacheKey, result, daysAgo >= 1);
-        }
-        return result;
     })();
 
     inflightRequests.set(cacheKey, task);
@@ -392,31 +306,29 @@ export async function getTripWeather(
 }
 
 export function useTripWeather(
-    municipality: Pick<Municipality, 'latitude' | 'longitude' | 'lat' | 'lng'> | null | undefined,
+    municipality: Pick<Municipality, 'id' | 'code' | 'latitude' | 'longitude' | 'lat' | 'lng'> | null | undefined,
     tripDate?: string | null
 ): UseTripWeatherResult {
-    const lat = municipality?.latitude ?? municipality?.lat;
-    const lng = municipality?.longitude ?? municipality?.lng;
+    const code = (municipality?.code || municipality?.id || '').trim();
     const isoDate = tripDateToIso(tripDate);
     const isPastOrToday = Boolean(isoDate && diffDaysFromToday(isoDate) >= 0);
-    const validCoords = hasValidCoordinates(lat, lng);
 
     const [data, setData] = useState<TripWeather | null>(() => {
-        if (!validCoords || !isoDate || !isPastOrToday) return null;
-        return readFromCache(buildCacheKey(lat as number, lng as number, isoDate));
+        if (!code || !isoDate || !isPastOrToday) return null;
+        return readFromCache(buildCacheKey(code, isoDate));
     });
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        if (!validCoords || !isoDate || !isPastOrToday) {
+        if (!code || !isoDate || !isPastOrToday) {
             setData(null);
             setLoading(false);
             setError(null);
             return;
         }
 
-        const key = buildCacheKey(lat as number, lng as number, isoDate);
+        const key = buildCacheKey(code, isoDate);
         const cached = readFromCache(key);
         if (cached) {
             setData(cached);
@@ -429,7 +341,7 @@ export function useTripWeather(
         setLoading(true);
         setError(null);
 
-        getTripWeather(lat, lng, isoDate)
+        getTripWeather(code, isoDate)
             .then((result) => {
                 if (cancelled) return;
                 setData(result);
@@ -445,7 +357,7 @@ export function useTripWeather(
         return () => {
             cancelled = true;
         };
-    }, [validCoords, lat, lng, isoDate, isPastOrToday]);
+    }, [code, isoDate, isPastOrToday]);
 
     return { data, loading, error };
 }

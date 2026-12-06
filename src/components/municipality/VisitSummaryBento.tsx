@@ -171,7 +171,11 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
   const activeFloor = trip.climateFeeling || suggestedThermalFloor || '';
   const activeFloorLabel = getThermalFloorLabel(activeFloor);
   const climateNotesText = (trip.climateNotes || '').trim();
-  const meanTemp = weatherData ? Math.round(weatherData.tempMean) : null;
+  const meanTemp = weatherData
+    ? Math.round(weatherData.tempMean)
+    : typeof trip.weatherAvgTempC === 'number' && Number.isFinite(trip.weatherAvgTempC)
+      ? Math.round(trip.weatherAvgTempC)
+      : null;
 
   const anecdotesText = (trip.summary || '').trim();
   const notesText = (trip.doNotForgetNotes || '').trim();
@@ -194,6 +198,8 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
           <div>
             <p className="font-mono-data text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
               Visita {visitNumber} · {trip.tripDate}
+              {trip.endDate ? ` – ${trip.endDate}` : ''}
+              {trip.accommodation ? ` · ${trip.accommodation}` : ''}
             </p>
             <h3 className="text-base font-semibold text-[var(--text-primary)] mt-0.5">
               Recuerdos de {municipality.name}
@@ -473,6 +479,7 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
           <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
             {climateNotesText ||
               weatherData?.description ||
+              trip.weatherCondition ||
               'Consulta el clima histórico y añade tu percepción personal.'}
           </p>
         </div>

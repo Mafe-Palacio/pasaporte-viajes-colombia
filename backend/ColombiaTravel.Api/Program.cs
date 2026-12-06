@@ -48,6 +48,11 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // ───────────── Servicios propios ─────────────
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
 builder.Services.AddScoped<ITokenService, TokenService>();
 // Fotos: si hay 'Storage:ServiceUrl' usamos Neon Object Storage (S3); si no, la carpeta local /uploads.
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));

@@ -24,6 +24,7 @@ export interface MemoryPhotoItem {
   tripId: string;
   tripLabel: string;
   url: string;
+  title: string;
   caption: string;
   tripDate: string;
   municipalityId: string;
@@ -83,6 +84,7 @@ export const MemoriesWall: React.FC<MemoriesWallProps> = ({
           tripId: trip.id,
           tripLabel: trip.label || `Visita a ${trip.municipalityName}`,
           url: photo.url,
+          title: photo.title || '',
           caption: photo.caption || '',
           tripDate: photo.uploadedAt || trip.tripDate,
           municipalityId: trip.municipalityId,
@@ -658,11 +660,18 @@ export const MemoriesWall: React.FC<MemoriesWallProps> = ({
                         <Maximize2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    {photo.caption && (
-                      <div className="px-3.5 py-2.5">
-                        <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                          {photo.caption}
-                        </p>
+                    {(photo.title || photo.caption) && (
+                      <div className="px-3.5 py-2.5 space-y-0.5">
+                        {photo.title && (
+                          <p className="text-xs font-semibold text-[var(--text-primary)] line-clamp-1">
+                            {photo.title}
+                          </p>
+                        )}
+                        {photo.caption && (
+                          <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                            {photo.caption}
+                          </p>
+                        )}
                       </div>
                     )}
                   </article>
@@ -760,12 +769,19 @@ export const MemoriesWall: React.FC<MemoriesWallProps> = ({
             )}
           </div>
 
-          {activeLightboxItem.caption && (
+          {(activeLightboxItem.title || activeLightboxItem.caption) && (
             <div
-              className="max-w-2xl mx-auto text-center text-xs sm:text-sm text-white/90"
+              className="max-w-2xl mx-auto text-center text-xs sm:text-sm text-white/90 space-y-0.5"
               onClick={(e) => e.stopPropagation()}
             >
-              “{activeLightboxItem.caption}”
+              {activeLightboxItem.title && (
+                <p className="font-semibold text-white">{activeLightboxItem.title}</p>
+              )}
+              {activeLightboxItem.caption && (
+                <p className={activeLightboxItem.title ? 'text-white/75 text-xs' : ''}>
+                  “{activeLightboxItem.caption}”
+                </p>
+              )}
             </div>
           )}
         </div>

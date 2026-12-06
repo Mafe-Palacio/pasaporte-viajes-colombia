@@ -2,74 +2,88 @@ import React from 'react';
 import { WifiOff, AlertTriangle, X, RefreshCw, Loader2 } from 'lucide-react';
 
 interface ConnectionBannerProps {
-    online: boolean;
-    pendingChanges: number;
-    errorMessage: string | null;
-    onRetry: () => void;
-    onDismissError: () => void;
+  online: boolean;
+  pendingChanges: number;
+  errorMessage: string | null;
+  onRetry: () => void;
+  onDismissError: () => void;
 }
 
-/** Avisos fijos arriba: servidor sin conexión, cambios sin guardar y errores del servidor. */
+/** Avisos de conectividad y sincronización sin obstruir la cabecera de navegación. */
 export const ConnectionBanner: React.FC<ConnectionBannerProps> = ({
-    online,
-    pendingChanges,
-    errorMessage,
-    onRetry,
-    onDismissError
+  online,
+  pendingChanges,
+  errorMessage,
+  onRetry,
+  onDismissError
 }) => {
-    if (online && !errorMessage && pendingChanges === 0) return null;
+  if (online && !errorMessage && pendingChanges === 0) return null;
 
-    return (
-        <div className="fixed top-0 inset-x-0 z-[200] flex flex-col items-center gap-2 p-2 pointer-events-none">
-            {!online && (
-                <div
-                    role="alert"
-                    className="pointer-events-auto max-w-2xl w-full bg-[#B42318] text-white rounded-2xl shadow-xl px-4 py-3 flex items-center gap-3 text-sm"
-                >
-                    <WifiOff className="w-5 h-5 flex-shrink-0" />
-                    <div className="flex-1">
-                        <p className="font-bold">Sin conexión con el servidor</p>
-                        <p className="text-xs opacity-90">
-                            {pendingChanges > 0
-                                ? `Tus últimos cambios (${pendingChanges}) aún no se han guardado. Se enviarán solos cuando el servidor responda.`
-                                : 'Los cambios no se guardarán hasta que vuelva la conexión. Reintentando automáticamente…'}
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={onRetry}
-                        className="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer"
-                    >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        Reintentar
-                    </button>
-                </div>
-            )}
-
-            {online && pendingChanges > 0 && (
-                <div className="pointer-events-auto bg-white/95 dark:bg-[#1E2228] text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 rounded-full shadow-md px-4 py-1.5 flex items-center gap-2 text-xs font-semibold">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Guardando cambios…
-                </div>
-            )}
-
-            {errorMessage && (
-                <div
-                    role="alert"
-                    className="pointer-events-auto max-w-2xl w-full bg-[#7A2E0E] text-white rounded-2xl shadow-xl px-4 py-3 flex items-center gap-3 text-sm"
-                >
-                    <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-                    <p className="flex-1 text-xs sm:text-sm">{errorMessage}</p>
-                    <button
-                        type="button"
-                        onClick={onDismissError}
-                        aria-label="Cerrar aviso"
-                        className="p-1 rounded-full hover:bg-white/20 cursor-pointer"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
-                </div>
-            )}
+  return (
+    <div className="fixed top-[66px] md:top-[68px] inset-x-0 z-[180] flex flex-col items-center gap-2 px-3 pointer-events-none">
+      {!online && (
+        <div
+          role="alert"
+          className="pointer-events-auto max-w-2xl w-full rounded-xl px-4 py-3 flex items-center gap-3 text-xs sm:text-sm shadow-xl border"
+          style={{
+            backgroundColor: '#7F1D1D',
+            borderColor: '#B91C1C',
+            color: '#FEF2F2'
+          }}
+        >
+          <WifiOff className="w-4 h-4 flex-shrink-0" strokeWidth={1.85} aria-hidden="true" />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold leading-tight">Sin conexión con el servidor</p>
+            <p className="text-xs opacity-90 mt-0.5 leading-snug">
+              {pendingChanges > 0
+                ? `Tienes ${pendingChanges} cambio(s) pendiente(s). Se sincronizarán al volver la conexión.`
+                : 'Los cambios no se guardan sin conexión al servidor. Reintentando automáticamente…'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer flex-shrink-0 transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Reintentar</span>
+          </button>
         </div>
-    );
+      )}
+
+      {online && pendingChanges > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-auto bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-strong)] rounded-full shadow-lg px-3.5 py-1.5 flex items-center gap-2 text-xs font-medium"
+        >
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-accent-readable" aria-hidden="true" />
+          <span>Guardando cambios…</span>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="pointer-events-auto max-w-2xl w-full rounded-xl px-4 py-3 flex items-center gap-3 text-xs sm:text-sm shadow-xl border"
+          style={{
+            backgroundColor: '#78350F',
+            borderColor: '#B45309',
+            color: '#FFFBEB'
+          }}
+        >
+          <AlertTriangle className="w-4 h-4 flex-shrink-0" strokeWidth={1.85} aria-hidden="true" />
+          <p className="flex-1 min-w-0">{errorMessage}</p>
+          <button
+            type="button"
+            onClick={onDismissError}
+            aria-label="Cerrar aviso"
+            className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer flex-shrink-0"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
 };

@@ -1,51 +1,61 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, Sun, Moon, ChevronRight, ArrowLeft } from 'lucide-react';
+import { Palette, Sun, Moon, ChevronRight, ArrowLeft, Check, Download } from 'lucide-react';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 import {
   RGB,
   HSV,
   PRESET_PASTEL_COLORS,
+  DEFAULT_PRESET_ID,
   hsvToRgb,
   rgbToHex,
   hexToRgb,
   rgbToHsv,
   getColorToneName,
   applyAccentColor,
-  applyDarkMode
+  applyDarkMode,
+  getSavedDarkMode,
+  findPresetByHexOrId
 } from '../utils/colorUtils';
 
-export const ThemeFloatingMenu: React.FC = () => {
+interface ThemeFloatingMenuProps {
+  offsetForMobileNav?: boolean;
+}
+
+export const ThemeFloatingMenu: React.FC<ThemeFloatingMenuProps> = ({
+  offsetForMobileNav = false
+}) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [activeView, setActiveView] = useState<'menu' | 'color'>('menu');
   const [inputFormat, setInputFormat] = useState<'HEX' | 'RGB'>('HEX');
+  const { canInstall, isPrompting, promptInstall } = usePwaInstall();
 
-  // Dark Mode state
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const savedMode = localStorage.getItem('theme-mode') || localStorage.getItem('theme_mode');
-      if (savedMode) return savedMode === 'dark';
-      return document.documentElement.classList.contains('dark');
-    }
-    return false;
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => getSavedDarkMode());
+
+  const [activePresetId, setActivePresetId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return DEFAULT_PRESET_ID;
+    const saved =
+      localStorage.getItem('theme-accent-preset') ||
+      localStorage.getItem('theme_palette') ||
+      localStorage.getItem('theme-accent-color');
+    const found = findPresetByHexOrId(saved);
+    return found ? found.id : saved ? null : DEFAULT_PRESET_ID;
   });
 
-  // Current selected HEX color
   const [currentHex, setCurrentHex] = useState<string>(() => {
+    const dark = getSavedDarkMode();
     if (typeof window !== 'undefined') {
       const saved =
+        localStorage.getItem('theme-accent-preset') ||
         localStorage.getItem('theme-accent-color') ||
-        localStorage.getItem('theme_palette') ||
-        localStorage.getItem('theme-color');
+        localStorage.getItem('theme_palette');
+      const preset = findPresetByHexOrId(saved);
+      if (preset) return dark ? preset.darkHex : preset.lightHex;
       if (saved && saved.startsWith('#')) return saved.toUpperCase();
-      if (saved === 'mint') return '#48BB78';
-      if (saved === 'lavender') return '#9F7AEA';
-      if (saved === 'peach') return '#ED8936';
-      return '#F44566';
     }
-    return '#F44566';
+    return dark ? '#EFA3B5' : '#EFA3B5';
   });
 
-  // Initial RGB and HSV
-  const initialRgb = hexToRgb(currentHex) || { r: 244, g: 69, b: 102 };
+  const initialRgb = hexToRgb(currentHex) || { r: 239, g: 163, b: 181 };
   const [rgb, setRgb] = useState<RGB>(initialRgb);
   const [hsv, setHsv] = useState<HSV>(() => rgbToHsv(initialRgb.r, initialRgb.g, initialRgb.b));
   const [hexInputString, setHexInputString] = useState<string>(currentHex.replace('#', ''));
@@ -55,62 +65,82 @@ export const ThemeFloatingMenu: React.FC = () => {
   const spectrumRef = useRef<HTMLDivElement>(null);
   const isDraggingSpectrum = useRef<boolean>(false);
 
-  // Initialize theme mode and color on mount
   useEffect(() => {
     applyDarkMode(isDarkMode);
-    applyAccentColor(currentHex);
+    applyAccentColor(activePresetId || currentHex, isDarkMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync color changes to CSS variables
+  // Mantener sincronizado el interruptor interno si otra vista (ej. AuthScreen) cambia el tema
+  useEffect(() => {
+    const handleExternalThemeChange = (e: Event) => {
+      const customEvent = e as CustomEvent<{ isDark?: boolean }>;
+      const nextDark =
+        typeof customEvent.detail?.isDark === 'boolean'
+          ? customEvent.detail.isDark
+          : document.documentElement.classList.contains('dark');
+      setIsDarkMode(nextDark);
+    };
+    window.addEventListener('theme-mode-changed', handleExternalThemeChange);
+    return () => window.removeEventListener('theme-mode-changed', handleExternalThemeChange);
+  }, []);
+
+  const syncLocalColorState = (hex: string, presetId: string | null) => {
+    const parsed = hexToRgb(hex);
+    if (!parsed) return;
+    const clean = hex.startsWith('#') ? hex.toUpperCase() : `#${hex.toUpperCase()}`;
+    setRgb(parsed);
+    setHsv(rgbToHsv(parsed.r, parsed.g, parsed.b));
+    setCurrentHex(clean);
+    setHexInputString(clean.replace('#', ''));
+    setActivePresetId(presetId);
+  };
+
   const updateColorFromHsv = (newH: number, newS: number, newV: number) => {
-    const clampedH = (newH % 360 + 360) % 360;
+    const clampedH = ((newH % 360) + 360) % 360;
     const clampedS = Math.max(0, Math.min(100, newS));
     const clampedV = Math.max(0, Math.min(100, newV));
-
-    const nextHsv = { h: clampedH, s: clampedS, v: clampedV };
     const nextRgb = hsvToRgb(clampedH, clampedS, clampedV);
     const nextHex = rgbToHex(nextRgb.r, nextRgb.g, nextRgb.b);
 
-    setHsv(nextHsv);
+    setHsv({ h: clampedH, s: clampedS, v: clampedV });
     setRgb(nextRgb);
     setCurrentHex(nextHex);
     setHexInputString(nextHex.replace('#', ''));
-    applyAccentColor(nextHex);
+    setActivePresetId(null);
+    applyAccentColor(nextHex, isDarkMode);
+  };
+
+  const updateColorFromPreset = (presetId: string) => {
+    const preset = findPresetByHexOrId(presetId);
+    if (!preset) return;
+    const targetHex = isDarkMode ? preset.darkHex : preset.lightHex;
+    syncLocalColorState(targetHex, preset.id);
+    applyAccentColor(preset.id, isDarkMode);
   };
 
   const updateColorFromHex = (newHex: string) => {
     const parsedRgb = hexToRgb(newHex);
-    if (parsedRgb) {
-      const cleanHex = newHex.startsWith('#') ? newHex.toUpperCase() : `#${newHex.toUpperCase()}`;
-      const nextHsv = rgbToHsv(parsedRgb.r, parsedRgb.g, parsedRgb.b);
-      setRgb(parsedRgb);
-      setHsv(nextHsv);
-      setCurrentHex(cleanHex);
-      setHexInputString(cleanHex.replace('#', ''));
-      applyAccentColor(cleanHex);
-    }
+    if (!parsedRgb) return;
+    const cleanHex = newHex.startsWith('#') ? newHex.toUpperCase() : `#${newHex.toUpperCase()}`;
+    const preset = findPresetByHexOrId(cleanHex);
+    syncLocalColorState(cleanHex, preset?.id ?? null);
+    applyAccentColor(preset?.id ?? cleanHex, isDarkMode);
   };
 
   const updateColorFromRgb = (field: keyof RGB, value: number) => {
     const clampedVal = Math.max(0, Math.min(255, isNaN(value) ? 0 : value));
     const nextRgb = { ...rgb, [field]: clampedVal };
     const nextHex = rgbToHex(nextRgb.r, nextRgb.g, nextRgb.b);
-    const nextHsv = rgbToHsv(nextRgb.r, nextRgb.g, nextRgb.b);
-
-    setRgb(nextRgb);
-    setHsv(nextHsv);
-    setCurrentHex(nextHex);
-    setHexInputString(nextHex.replace('#', ''));
-    applyAccentColor(nextHex);
+    syncLocalColorState(nextHex, null);
+    applyAccentColor(nextHex, isDarkMode);
   };
 
-  // 2D Spectrum canvas pointer calculations
   const calculateSpectrumPosition = (clientX: number, clientY: number) => {
     if (!spectrumRef.current) return;
     const rect = spectrumRef.current.getBoundingClientRect();
     const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
     const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
-
     const s = Math.round((x / rect.width) * 100);
     const v = Math.round((1 - y / rect.height) * 100);
     updateColorFromHsv(hsv.h, s, v);
@@ -132,7 +162,9 @@ export const ThemeFloatingMenu: React.FC = () => {
     isDraggingSpectrum.current = false;
     try {
       (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
-    } catch {}
+    } catch {
+      /* ignorar */
+    }
   };
 
   const closeMenu = () => {
@@ -140,30 +172,22 @@ export const ThemeFloatingMenu: React.FC = () => {
     setActiveView('menu');
   };
 
-  // Click/touch outside & Escape key to close popover
   useEffect(() => {
+    if (!isOpen) return;
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(e.target as Node)
-      ) {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
         closeMenu();
       }
     };
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeMenu();
         triggerButtonRef.current?.focus();
       }
     };
-
-    if (isOpen) {
-      document.addEventListener('mousedown', handlePointerDown);
-      document.addEventListener('touchstart', handlePointerDown);
-      document.addEventListener('keydown', handleKeyDown);
-    }
-
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('touchstart', handlePointerDown);
@@ -171,79 +195,128 @@ export const ThemeFloatingMenu: React.FC = () => {
     };
   }, [isOpen]);
 
-  // Dark mode toggle
   const toggleDarkMode = () => {
     const nextMode = !isDarkMode;
     setIsDarkMode(nextMode);
     applyDarkMode(nextMode);
+    if (activePresetId) {
+      const preset = findPresetByHexOrId(activePresetId);
+      if (preset) {
+        syncLocalColorState(nextMode ? preset.darkHex : preset.lightHex, preset.id);
+      }
+    }
   };
 
-  // Computed tone name
-  const toneName = getColorToneName(currentHex, rgb, hsv);
+  const toneName = activePresetId
+    ? findPresetByHexOrId(activePresetId)?.name ?? getColorToneName(currentHex, rgb, hsv)
+    : getColorToneName(currentHex, rgb, hsv);
 
   return (
     <div
       ref={menuContainerRef}
-      className="fixed bottom-5 right-4 z-[210] select-none font-sans"
+      className={`fixed right-4 md:bottom-5 md:right-5 z-[190] select-none print:hidden ${
+        offsetForMobileNav ? 'bottom-20' : 'bottom-4'
+      }`}
     >
-      {/* Botón Único Circular con Icono de Tuerca */}
       <button
         ref={triggerButtonRef}
         id="theme-settings-trigger"
         type="button"
         onClick={() => {
-          if (isOpen) {
-            closeMenu();
-          } else {
+          if (isOpen) closeMenu();
+          else {
             setActiveView('menu');
             setIsOpen(true);
           }
         }}
-        title="Configuración de apariencia"
-        aria-label="Abrir configuración de apariencia"
+        title="Apariencia y tema"
+        aria-label="Configuración de apariencia"
         aria-expanded={isOpen}
         aria-controls="theme-color-picker-popover"
-        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/95 dark:bg-zinc-800/95 backdrop-blur-md shadow-lg hover:shadow-xl border border-gray-200/80 dark:border-zinc-700 flex items-center justify-center transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 dark:focus-visible:ring-zinc-300 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900"
+        className="w-11 h-11 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-lg hover:bg-[var(--bg-surface-hover)] flex items-center justify-center transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
       >
-        <Settings
-          className={`w-5 h-5 transition-transform duration-300 ${isOpen ? 'rotate-90' : 'rotate-0'}`}
-          style={{ color: 'var(--color-accent, ' + currentHex + ')' }}
+        <Palette
+          className="w-5 h-5 text-accent-readable"
+          strokeWidth={1.75}
           aria-hidden="true"
         />
       </button>
 
-      {/* Popover Unificado (siempre hacia arriba desde la esquina inferior derecha) */}
       {isOpen && (
         <div
           id="theme-color-picker-popover"
           role="dialog"
           aria-label="Configuración de apariencia"
-          className="absolute right-0 bottom-full mb-2.5 w-[min(18rem,calc(100vw-2rem))] max-h-[80vh] overflow-y-auto no-scrollbar rounded-3xl p-4 shadow-2xl bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-700 animate-in fade-in zoom-in-95 duration-200 z-[210] text-slate-800 dark:text-zinc-100"
+          className="absolute right-0 bottom-full mb-2.5 w-[min(18.5rem,calc(100vw-2rem))] max-h-[78vh] overflow-y-auto no-scrollbar rounded-2xl p-4 shadow-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)]"
         >
           {activeView === 'menu' ? (
-            <div className="space-y-2.5">
-              <div className="px-1 pb-1 border-b border-gray-100 dark:border-zinc-800">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-400">
-                  Apariencia
+            <div className="space-y-3">
+              <div className="pb-2 border-b border-[var(--border-subtle)] flex items-center justify-between">
+                <span className="font-mono-data text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  Personalización
+                </span>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {isDarkMode ? 'Modo oscuro' : 'Modo claro'}
                 </span>
               </div>
 
-              {/* Opción a: Modo oscuro con interruptor deslizable tipo pill */}
-              <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-slate-50/80 dark:bg-zinc-800/70 border border-slate-100 dark:border-zinc-700/70">
+              {/* Presets rápidos de color de sombreado */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                    Color de sombreado
+                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)] truncate max-w-[140px]">
+                    {toneName}
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-2 p-2 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]">
+                  {PRESET_PASTEL_COLORS.map((preset) => {
+                    const swatchHex = isDarkMode ? preset.darkHex : preset.lightHex;
+                    const isSelected = activePresetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => updateColorFromPreset(preset.id)}
+                        title={preset.name}
+                        aria-label={`Seleccionar color de sombreado ${preset.name}`}
+                        aria-pressed={isSelected}
+                        style={{ backgroundColor: swatchHex }}
+                        className={`h-8 rounded-lg cursor-pointer transition-transform hover:scale-105 flex items-center justify-center ${
+                          isSelected
+                            ? 'ring-2 ring-offset-2 ring-[var(--text-primary)] ring-offset-[var(--bg-surface-2)]'
+                            : ''
+                        }`}
+                      >
+                        {isSelected && (
+                          <Check
+                            className="w-3.5 h-3.5"
+                            style={{ color: '#2D141C' }}
+                            strokeWidth={2.5}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Interruptor Modo Claro / Modo Oscuro */}
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border border-slate-200/70 dark:border-zinc-700 flex items-center justify-center flex-shrink-0 shadow-2xs">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center flex-shrink-0">
                     {isDarkMode ? (
-                      <Moon className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                      <Moon className="w-4 h-4 text-amber-300" strokeWidth={1.75} aria-hidden="true" />
                     ) : (
-                      <Sun className="w-4 h-4 text-amber-500" aria-hidden="true" />
+                      <Sun className="w-4 h-4 text-amber-500" strokeWidth={1.75} aria-hidden="true" />
                     )}
                   </div>
                   <div className="min-w-0">
-                    <span className="block text-xs font-bold text-slate-800 dark:text-zinc-100 leading-tight">
-                      Modo oscuro
-                    </span>
-                    <span className="block text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
-                      {isDarkMode ? 'Activado' : 'Desactivado'}
+                    <span className="block text-xs font-semibold leading-tight">Modo oscuro</span>
+                    <span className="block text-[11px] text-[var(--text-muted)] mt-0.5">
+                      {isDarkMode ? 'Slate profundo' : 'Claro pastel'}
                     </span>
                   </div>
                 </div>
@@ -253,257 +326,180 @@ export const ThemeFloatingMenu: React.FC = () => {
                   type="button"
                   role="switch"
                   aria-checked={isDarkMode}
-                  aria-label="Modo oscuro"
+                  aria-label="Cambiar entre modo claro y modo oscuro"
                   onClick={toggleDarkMode}
-                  style={isDarkMode ? { backgroundColor: currentHex } : undefined}
-                  className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 dark:focus-visible:ring-zinc-300 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900 ${
-                    isDarkMode ? '' : 'bg-slate-300 dark:bg-zinc-600'
+                  style={isDarkMode ? { backgroundColor: 'var(--color-accent)' } : undefined}
+                  className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                    isDarkMode ? '' : 'bg-[var(--border-strong)]'
                   }`}
                 >
                   <span
-                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                      isDarkMode ? 'translate-x-5' : 'translate-x-0'
+                    className={`inline-block h-5 w-5 transform rounded-full shadow-xs transition-transform ${
+                      isDarkMode
+                        ? 'translate-x-5 bg-[#0F1419]'
+                        : 'translate-x-0 bg-white'
                     }`}
                   />
                 </button>
               </div>
 
-              {/* Opción b: Color de acento */}
+              {/* Acceso a selector personalizado */}
               <button
                 id="theme-accent-nav-btn"
                 type="button"
                 onClick={() => setActiveView('color')}
-                className="w-full flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-slate-50/80 hover:bg-slate-100/90 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-100 dark:border-zinc-700/70 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 dark:focus-visible:ring-zinc-300 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900"
+                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl btn-secondary text-xs font-medium cursor-pointer"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex items-center gap-2">
                   <span
-                    className="w-8 h-8 rounded-full border-2 border-white dark:border-zinc-700 shadow-xs flex-shrink-0"
+                    className="w-4 h-4 rounded-full border border-[var(--border-strong)]"
                     style={{ backgroundColor: currentHex }}
                     aria-hidden="true"
                   />
-                  <div className="min-w-0">
-                    <span className="block text-xs font-bold text-slate-800 dark:text-zinc-100 leading-tight">
-                      Color de acento
-                    </span>
-                    <span className="block text-[11px] text-slate-500 dark:text-zinc-400 truncate mt-0.5">
-                      {toneName}
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-400 flex-shrink-0" aria-hidden="true" />
+                  <span>Color personalizado</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" aria-hidden="true" />
               </button>
+
+              {/* Botón discreto de instalación PWA (visible solo si el navegador soporta beforeinstallprompt) */}
+              {canInstall && (
+                <button
+                  id="theme-pwa-install-btn"
+                  type="button"
+                  disabled={isPrompting}
+                  onClick={async () => {
+                    const accepted = await promptInstall();
+                    if (accepted) closeMenu();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[var(--bg-surface-2)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] hover:border-[var(--color-accent)] text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Download className="w-3.5 h-3.5 text-accent-readable" strokeWidth={2} aria-hidden="true" />
+                  <span>Instalar app</span>
+                </button>
+              )}
             </div>
           ) : (
-            <div>
-              {/* Header del Selector de Color con botón ← Volver y Nombre de Tono */}
-              <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-gray-100 dark:border-zinc-800">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
                 <button
                   id="theme-color-back-btn"
                   type="button"
                   onClick={() => setActiveView('menu')}
-                  className="inline-flex items-center gap-1 px-2 py-1 -ml-1 rounded-full text-xs font-bold text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 dark:focus-visible:ring-zinc-300"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Volver</span>
                 </button>
-
-                {/* Badge con el nombre del tono seleccionado */}
-                <span
-                  className="text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs truncate max-w-[130px]"
-                  style={{
-                    backgroundColor: 'var(--color-accent-light)',
-                    color: currentHex,
-                    border: '1px solid var(--color-accent-soft)'
-                  }}
-                >
-                  {toneName}
+                <span className="font-mono-data text-[10px] font-medium px-2 py-0.5 rounded-md accent-feedback-badge">
+                  {currentHex}
                 </span>
               </div>
 
-          {/* Lienzo de Color / Gradiente (Área 2D) con Espectro */}
-          <div
-            ref={spectrumRef}
-            onPointerDown={handleSpectrumPointerDown}
-            onPointerMove={handleSpectrumPointerMove}
-            onPointerUp={handleSpectrumPointerUp}
-            className="relative w-full h-32 rounded-2xl cursor-crosshair overflow-hidden shadow-inner border border-slate-200/60 dark:border-zinc-700/60 touch-none mb-3"
-            style={{
-              backgroundColor: `hsl(${hsv.h}, 100%, 50%)`,
-              backgroundImage: `
-                linear-gradient(to top, #000 0%, transparent 100%),
-                linear-gradient(to right, #FFF 0%, transparent 100%)
-              `
-            }}
-          >
-            {/* Selector circular arrastrable */}
-            <div
-              className="absolute w-4 h-4 rounded-full border-2 border-white shadow-md -translate-x-1/2 -translate-y-1/2 pointer-events-none transition-transform active:scale-125"
-              style={{
-                left: `${hsv.s}%`,
-                top: `${100 - hsv.v}%`,
-                backgroundColor: currentHex
-              }}
-            />
-          </div>
-
-          {/* Barra Deslizadora (Slider de Matiz / Hue) */}
-          <div className="mb-3.5 space-y-1">
-            <div className="flex justify-between items-center text-[10px] text-slate-500 dark:text-zinc-400 font-semibold px-0.5">
-              <span>Matiz</span>
-              <span className="tabular-nums">{hsv.h}°</span>
-            </div>
-            <div className="relative flex items-center">
-              <input
-                id="color-picker-hue-slider"
-                type="range"
-                min="0"
-                max="360"
-                value={hsv.h}
-                onChange={(e) => updateColorFromHsv(Number(e.target.value), hsv.s, hsv.v)}
-                className="w-full h-3 rounded-full appearance-none cursor-pointer outline-none shadow-inner"
+              <div
+                ref={spectrumRef}
+                onPointerDown={handleSpectrumPointerDown}
+                onPointerMove={handleSpectrumPointerMove}
+                onPointerUp={handleSpectrumPointerUp}
+                className="relative w-full h-32 rounded-xl cursor-crosshair overflow-hidden border border-[var(--border-subtle)] touch-none"
                 style={{
-                  background:
-                    'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)'
+                  backgroundColor: `hsl(${hsv.h}, 100%, 50%)`,
+                  backgroundImage: `
+                    linear-gradient(to top, #000 0%, transparent 100%),
+                    linear-gradient(to right, #FFF 0%, transparent 100%)
+                  `
                 }}
-              />
-            </div>
-          </div>
-
-          {/* Inputs de Precisión con Selector Desplegable / Tabs (HEX / RGB) */}
-          <div className="mb-3.5">
-            <div className="flex items-center justify-between mb-1.5 px-0.5">
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400">Valores de precisión</span>
-              {/* Selector de formato HEX / RGB */}
-              <div className="flex items-center bg-slate-100 dark:bg-zinc-800 rounded-lg p-0.5 border border-slate-200 dark:border-zinc-700 text-[10px]">
-                <button
-                  type="button"
-                  onClick={() => setInputFormat('HEX')}
-                  className={`px-1.5 py-0.5 rounded font-bold transition-all ${
-                    inputFormat === 'HEX'
-                      ? 'bg-white dark:bg-zinc-700 text-slate-800 dark:text-white shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-zinc-400'
-                  }`}
-                >
-                  HEX
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputFormat('RGB')}
-                  className={`px-1.5 py-0.5 rounded font-bold transition-all ${
-                    inputFormat === 'RGB'
-                      ? 'bg-white dark:bg-zinc-700 text-slate-800 dark:text-white shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-zinc-400'
-                  }`}
-                >
-                  RGB
-                </button>
+              >
+                <div
+                  className="absolute w-4 h-4 rounded-full border-2 border-white shadow-md -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{
+                    left: `${hsv.s}%`,
+                    top: `${100 - hsv.v}%`,
+                    backgroundColor: currentHex
+                  }}
+                />
               </div>
-            </div>
 
-            {inputFormat === 'HEX' ? (
-              /* Input Hexadecimal */
-              <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5">
-                <span className="text-slate-400 dark:text-zinc-500 font-bold text-xs">#</span>
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[var(--text-muted)] font-mono-data">
+                  <span>Matiz</span>
+                  <span>{hsv.h}°</span>
+                </div>
                 <input
-                  id="color-picker-hex-input"
-                  type="text"
-                  maxLength={6}
-                  value={hexInputString}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/[^0-9A-Fa-f]/g, '');
-                    setHexInputString(val);
-                    if (val.length === 6) {
-                      updateColorFromHex(`#${val}`);
-                    }
+                  id="color-picker-hue-slider"
+                  type="range"
+                  min="0"
+                  max="360"
+                  value={hsv.h}
+                  onChange={(e) => updateColorFromHsv(Number(e.target.value), hsv.s, hsv.v)}
+                  className="w-full h-2.5 rounded-full appearance-none cursor-pointer outline-none"
+                  style={{
+                    background:
+                      'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)'
                   }}
-                  onBlur={() => {
-                    if (hexInputString.length === 6) {
-                      updateColorFromHex(`#${hexInputString}`);
-                    } else {
-                      setHexInputString(currentHex.replace('#', ''));
-                    }
-                  }}
-                  className="w-full bg-transparent font-bold tabular-nums text-slate-800 dark:text-white uppercase outline-none text-xs"
-                  placeholder="F44566"
-                />
-                <span
-                  className="w-4 h-4 rounded-full border border-black/10 dark:border-white/10 flex-shrink-0"
-                  style={{ backgroundColor: currentHex }}
                 />
               </div>
-            ) : (
-              /* Inputs Numéricos RGB */
-              <div className="grid grid-cols-3 gap-1.5 text-xs">
-                {/* R */}
-                <div className="flex flex-col items-center bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-1.5 py-1">
-                  <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">R</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={255}
-                    value={rgb.r}
-                    onChange={(e) => updateColorFromRgb('r', Number(e.target.value))}
-                    className="w-full text-center bg-transparent font-bold tabular-nums text-slate-800 dark:text-white outline-none text-xs"
-                  />
-                </div>
-                {/* G */}
-                <div className="flex flex-col items-center bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-1.5 py-1">
-                  <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">G</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={255}
-                    value={rgb.g}
-                    onChange={(e) => updateColorFromRgb('g', Number(e.target.value))}
-                    className="w-full text-center bg-transparent font-bold tabular-nums text-slate-800 dark:text-white outline-none text-xs"
-                  />
-                </div>
-                {/* B */}
-                <div className="flex flex-col items-center bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-1.5 py-1">
-                  <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">B</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={255}
-                    value={rgb.b}
-                    onChange={(e) => updateColorFromRgb('b', Number(e.target.value))}
-                    className="w-full text-center bg-transparent font-bold tabular-nums text-slate-800 dark:text-white outline-none text-xs"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
 
-          {/* Presets Rápidos en Píldora (Tonos Pasteles Favoritos) */}
-          <div>
-            <span className="block text-[10px] font-semibold text-slate-500 dark:text-zinc-400 mb-1.5 px-0.5">
-              Tonos Pasteles Favoritos
-            </span>
-            <div className="flex items-center justify-between gap-1.5 bg-slate-50 dark:bg-zinc-800/80 p-1.5 rounded-2xl border border-slate-100 dark:border-zinc-700">
-              {PRESET_PASTEL_COLORS.map((preset) => {
-                const isSelected = currentHex.toUpperCase() === preset.hex.toUpperCase();
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => updateColorFromHex(preset.hex)}
-                    title={preset.name}
-                    aria-label={`Seleccionar preset ${preset.name}`}
-                    style={{ backgroundColor: preset.hex }}
-                    className={`w-7 h-7 rounded-full shadow-sm cursor-pointer hover:scale-110 transition-all flex items-center justify-center ${
-                      isSelected
-                        ? 'ring-2 ring-offset-2 ring-slate-400 dark:ring-zinc-300 ring-offset-white dark:ring-offset-zinc-900 scale-110'
-                        : 'hover:opacity-90'
-                    }`}
-                  >
-                    {isSelected && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-white shadow-xs" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-[var(--text-muted)] font-medium">Formato</span>
+                  <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[10px]">
+                    {(['HEX', 'RGB'] as const).map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => setInputFormat(fmt)}
+                        className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
+                          inputFormat === fmt
+                            ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {fmt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {inputFormat === 'HEX' ? (
+                  <div className="flex items-center gap-2 input-field px-3 py-2">
+                    <span className="text-xs text-[var(--text-muted)] font-mono-data">#</span>
+                    <input
+                      id="color-picker-hex-input"
+                      type="text"
+                      maxLength={6}
+                      value={hexInputString}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/[^0-9A-Fa-f]/g, '');
+                        setHexInputString(val);
+                        if (val.length === 6) updateColorFromHex(`#${val}`);
+                      }}
+                      onBlur={() => {
+                        if (hexInputString.length === 6) updateColorFromHex(`#${hexInputString}`);
+                        else setHexInputString(currentHex.replace('#', ''));
+                      }}
+                      className="w-full bg-transparent font-mono-data text-xs uppercase outline-none"
+                    />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['r', 'g', 'b'] as const).map((ch) => (
+                      <div key={ch} className="input-field px-2 py-1.5 text-center">
+                        <span className="block text-[10px] uppercase text-[var(--text-muted)]">
+                          {ch}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={255}
+                          value={rgb[ch]}
+                          onChange={(e) => updateColorFromRgb(ch, Number(e.target.value))}
+                          className="w-full text-center bg-transparent font-mono-data text-xs outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

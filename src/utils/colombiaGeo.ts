@@ -202,7 +202,7 @@ export function readMapThemeColors(): MapThemeColors {
     (document.documentElement.classList.contains('dark') ||
       document.body.classList.contains('dark'));
 
-  let accent = '#F44566';
+  let accent = isDark ? '#FDA4AF' : '#E11D48';
   if (typeof document !== 'undefined') {
     const cssAccent = getComputedStyle(document.documentElement)
       .getPropertyValue('--color-accent')
@@ -215,20 +215,20 @@ export function readMapThemeColors(): MapThemeColors {
   const rgb = hexToRgb(accent);
   const accentDarker = rgb
     ? rgbToHex(
-        Math.round(rgb.r * 0.62),
-        Math.round(rgb.g * 0.62),
-        Math.round(rgb.b * 0.62)
+        Math.round(rgb.r * 0.65),
+        Math.round(rgb.g * 0.65),
+        Math.round(rgb.b * 0.65)
       )
-    : '#B91C1C';
+    : '#9F1239';
 
   return {
     isDark,
     accent,
     accentDarker,
-    panelBg: isDark ? '#1E2228' : '#FFFFFF',
-    baseBorder: isDark ? '#1E2228' : '#FFFFFF',
-    homeBorder: isDark ? '#F4F4F5' : accentDarker,
-    pendingFill: isDark ? '#64748B' : '#94A3B8',
-    pendingHoverBorder: isDark ? '#CBD5E1' : '#475569'
+    panelBg: isDark ? '#161B22' : '#FFFFFF',
+    baseBorder: isDark ? '#0F1216' : '#F8F7F4',
+    homeBorder: isDark ? '#5EEAD4' : '#0F766E',
+    pendingFill: isDark ? '#2A3342' : '#CBD5E1',
+    pendingHoverBorder: isDark ? '#9CA8B9' : '#64748B'
   };
 }

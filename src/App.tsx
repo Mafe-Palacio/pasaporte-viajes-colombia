@@ -23,7 +23,15 @@ import {
 } from './data/colombiaData';
 import { Municipality, TripEntry, TripPhoto } from './types';
 import * as api from './services/api';
-import { TripSync } from './services/tripSync';
+import { TripSync, rehydrateDraftsWithServer } from './services/tripSync';
+import {
+    clearAllUserDrafts,
+    clearHomeDraft,
+    countUserDrafts,
+    getHomeDraft,
+    saveHomeDraft
+} from './services/offlineDrafts';
+import { clearTrackedFiles } from './services/photoFiles';
 import { toUrl, fromLocation } from './utils/routing';
 
 function isAuthenticatedAppRoute(route: string): boolean {
@@ -73,10 +81,12 @@ export default function App() {
     const [authNotice, setAuthNotice] = useState<string | null>(null);
     const authRef = useRef<boolean>(false);
 
-    // Conexión con el servidor y avisos
+    // Conexión con el servidor, borradores offline (IndexedDB) y avisos
     const [serverOnline, setServerOnline] = useState<boolean>(api.isServerOnline());
     const [pendingChanges, setPendingChanges] = useState<number>(0);
+    const [offlineDraftCount, setOfflineDraftCount] = useState<number>(0);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [infoMessage, setInfoMessage] = useState<string | null>(null);
     const needsInitialLoadRef = useRef<boolean>(false);
 
     // Reactive dark mode state synced with DOM and localStorage (dark por defecto)
@@ -140,6 +150,7 @@ export default function App() {
     const syncRef = useRef<TripSync | null>(null);
     if (!syncRef.current) {
         syncRef.current = new TripSync({
+            getUserId: () => api.getSessionUser()?.id ?? null,
             getTrip: (id) => tripsRef.current.find((t) => t.id === id),
             getAllTripIds: () => tripsRef.current.map((t) => t.id),
             codeById: CODE_BY_ID,
@@ -150,6 +161,12 @@ export default function App() {
                             ? { ...t, photos: t.photos.map((p) => (p.id === localPhotoId ? saved : p)) }
                             : t
                     )
+                );
+            },
+            onTripSynced: (tripId: string, updatedAt?: string) => {
+                if (!updatedAt) return;
+                commitTrips(
+                    tripsRef.current.map((t) => (t.id === tripId ? { ...t, updatedAt } : t))
                 );
             },
             onError: reportError,
@@ -190,14 +207,50 @@ export default function App() {
     const loadServerData = useCallback(async (): Promise<boolean> => {
         try {
             const [me, apiTrips] = await Promise.all([api.fetchMe(), api.getTrips()]);
-            const list = apiTrips.map((t) => api.apiTripToFront(t, ID_BY_CODE, me.id));
-            sync.seed(list);
-            commitTrips(list);
-            setHomeMunicipalityId(
-                me.homeMunicipalityId ? ID_BY_CODE.get(me.homeMunicipalityId) ?? me.homeMunicipalityId : null
-            );
+            const serverList = apiTrips.map((t) => api.apiTripToFront(t, ID_BY_CODE, me.id));
+            sync.seed(serverList);
+
+            // Rehidratar borradores offline (IndexedDB) sobre el estado oficial del servidor
+            const { mergedTrips, pendingUpsertIds, pendingDeleteIds, conflicts } =
+                await rehydrateDraftsWithServer(me.id, serverList);
+            commitTrips(mergedTrips);
+
+            // Sincronizar marca "Casa" pendiente si fue modificada offline
+            const serverHomeId = me.homeMunicipalityId
+                ? ID_BY_CODE.get(me.homeMunicipalityId) ?? me.homeMunicipalityId
+                : null;
+            const pendingHome = await getHomeDraft(me.id);
+            if (pendingHome) {
+                setHomeMunicipalityId(pendingHome.municipalityId);
+                const homeReq = pendingHome.municipalityId
+                    ? api.setHome(CODE_BY_ID.get(pendingHome.municipalityId) ?? pendingHome.municipalityId)
+                    : api.clearHome();
+                void homeReq
+                    .then(() => clearHomeDraft(me.id))
+                    .catch((err) => reportError(err));
+            } else {
+                setHomeMunicipalityId(serverHomeId);
+            }
+
             setUserName(me.name || me.email);
+            setOfflineDraftCount(0);
             needsInitialLoadRef.current = false;
+
+            // Encolar envío inmediato de todos los borradores recuperados de IndexedDB
+            const recoveredCount = pendingUpsertIds.length + pendingDeleteIds.length + (pendingHome ? 1 : 0);
+            pendingUpsertIds.forEach((id) => sync.schedule(id, 150));
+            pendingDeleteIds.forEach((id) => void sync.remove(id));
+
+            if (conflicts.length > 0) {
+                const uniqueNames = [...new Set(conflicts)].join(', ');
+                setInfoMessage(
+                    `Detectamos cambios remotos en ${uniqueNames}; conservamos tu borrador offline y lo sincronizamos con el servidor.`
+                );
+            } else if (recoveredCount > 0) {
+                setInfoMessage(
+                    `Recuperamos ${recoveredCount} borrador(es) guardado(s) sin conexión y los estamos sincronizando.`
+                );
+            }
             return true;
         } catch (err) {
             if (err instanceof api.ApiError && err.isNetwork) {
@@ -248,12 +301,49 @@ export default function App() {
 
     // ───────────── Sesión ─────────────
 
-    const resetLocalData = useCallback(() => {
+    const resetLocalData = useCallback((userIdToWipe?: string | null) => {
         sync.clear();
+        clearTrackedFiles();
+        if (userIdToWipe) {
+            void clearAllUserDrafts(userIdToWipe);
+        }
         commitTrips([]);
         setHomeMunicipalityId(null);
+        setOfflineDraftCount(0);
+        setInfoMessage(null);
         setUserName('');
     }, [sync, commitTrips]);
+
+    const enterOfflineDraftMode = useCallback(async () => {
+        const sessionUser = api.getSessionUser();
+        if (!sessionUser) return;
+
+        const { mergedTrips, pendingUpsertIds, pendingDeleteIds } = await rehydrateDraftsWithServer(
+            sessionUser.id,
+            []
+        );
+        commitTrips(mergedTrips);
+
+        const homeDraft = await getHomeDraft(sessionUser.id);
+        if (homeDraft) {
+            setHomeMunicipalityId(homeDraft.municipalityId);
+        } else if (sessionUser.homeMunicipalityId) {
+            setHomeMunicipalityId(
+                ID_BY_CODE.get(sessionUser.homeMunicipalityId) ?? sessionUser.homeMunicipalityId
+            );
+        }
+
+        setUserName(sessionUser.name || sessionUser.email);
+        needsInitialLoadRef.current = true;
+        setPendingChanges(pendingUpsertIds.length + pendingDeleteIds.length + (homeDraft ? 1 : 0));
+
+        authRef.current = true;
+        setPhase('authed');
+        const requested = fromLocation();
+        const targetRoute = isAuthenticatedAppRoute(requested) ? requested : '/explorador';
+        navigateTo(targetRoute, true, true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [commitTrips]);
 
     const verifySession = useCallback(async () => {
         setPhase('checking');
@@ -266,14 +356,19 @@ export default function App() {
             navigateTo(targetRoute, true, true);
         } catch (err) {
             if (err instanceof api.ApiError && err.isNetwork) {
+                const sessionUser = api.getSessionUser();
+                const drafts = sessionUser ? await countUserDrafts(sessionUser.id) : 0;
+                setOfflineDraftCount(drafts);
                 setPhase('offline'); // hay sesión guardada pero el servidor no responde
             } else {
+                const outgoingUserId = api.getSessionUser()?.id ?? null;
                 api.clearSession();
+                resetLocalData(outgoingUserId);
                 setPhase('anon');
             }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [loadServerData]);
+    }, [loadServerData, resetLocalData]);
 
     // Al abrir la app: limpiar restos de la versión anterior y validar la sesión guardada
     useEffect(() => {
@@ -315,6 +410,7 @@ export default function App() {
     }, [phase]);
 
     const handleLogout = async (notice?: string) => {
+        const outgoingUserId = api.getSessionUser()?.id ?? null;
         authRef.current = false;
         setPhase('anon');
         setAuthNotice(notice ?? null);
@@ -325,7 +421,7 @@ export default function App() {
             /* si falla, igual cerramos sesión */
         }
         await api.logout();
-        resetLocalData();
+        resetLocalData(outgoingUserId);
     };
 
     const handleLoginSuccess = async (email: string) => {
@@ -345,15 +441,16 @@ export default function App() {
     useEffect(
         () =>
             api.onSessionExpired(() => {
+                const outgoingUserId = api.getSessionUser()?.id ?? null;
                 authRef.current = false;
                 setPhase('anon');
                 setAuthNotice('Tu sesión expiró. Inicia sesión de nuevo.');
-                resetLocalData();
+                resetLocalData(outgoingUserId);
             }),
         [resetLocalData]
     );
 
-    // Estado de la conexión: cuando vuelve, se reanuda lo pendiente
+    // Estado de la conexión: cuando vuelve, se reanuda lo pendiente y se fusionan borradores de IndexedDB
     useEffect(
         () =>
             api.onConnectionChange((online) => {
@@ -362,12 +459,37 @@ export default function App() {
                 if (phase === 'offline') {
                     void verifySession();
                 } else if (phase === 'authed') {
-                    if (needsInitialLoadRef.current) void loadServerData().catch(() => undefined);
-                    sync.retryAll();
+                    if (needsInitialLoadRef.current) {
+                        void loadServerData().catch(() => undefined);
+                    } else {
+                        sync.retryAll();
+                        const uid = api.getSessionUser()?.id;
+                        if (uid) {
+                            void getHomeDraft(uid).then((draft) => {
+                                if (!draft) return;
+                                const req = draft.municipalityId
+                                    ? api.setHome(CODE_BY_ID.get(draft.municipalityId) ?? draft.municipalityId)
+                                    : api.clearHome();
+                                return req.then(() => clearHomeDraft(uid)).catch((err) => reportError(err));
+                            });
+                        }
+                    }
                 }
             }),
         [phase, verifySession, loadServerData, sync]
     );
+
+    // Reaccionar al instante cuando el navegador recupera o pierde la señal
+    useEffect(() => {
+        const handleOnline = () => void api.checkHealth();
+        const handleOffline = () => setServerOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     // Mientras el servidor no responde, lo consultamos cada 5 segundos
     useEffect(() => {
@@ -447,12 +569,23 @@ export default function App() {
 
     const handleSetHomeMunicipality = (muniId: string | null) => {
         const previous = homeMunicipalityId;
+        const userId = api.getSessionUser()?.id ?? null;
         setHomeMunicipalityId(muniId);
         const request = muniId ? api.setHome(CODE_BY_ID.get(muniId) ?? muniId) : api.clearHome();
-        request.catch((err) => {
-            setHomeMunicipalityId(previous); // no se pudo guardar: volvemos al valor anterior
-            reportError(err);
-        });
+        request
+            .then(() => {
+                if (userId) void clearHomeDraft(userId);
+            })
+            .catch((err) => {
+                if (err instanceof api.ApiError && err.isNetwork && userId) {
+                    // Sin conexión: persistimos el borrador de Casa en IndexedDB para enviarlo al volver la señal
+                    void saveHomeDraft(userId, muniId);
+                    setPendingChanges((c) => Math.max(1, c));
+                    return;
+                }
+                setHomeMunicipalityId(previous); // error de servidor: volvemos al valor anterior
+                reportError(err);
+            });
     };
 
     const homeDepartmentId = useMemo(() => {
@@ -535,16 +668,38 @@ export default function App() {
                                     Sin conexión con el servidor
                                 </h1>
                                 <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
-                                    Tu bitácora vive en el servidor para mantenerse privada y actualizada. Verifica que el backend esté activo; esta pantalla se recargará sola al volver la señal.
+                                    Tu bitácora principal vive en el servidor para mantenerse privada y sincronizada.
+                                    {offlineDraftCount > 0
+                                        ? ` Conservamos ${offlineDraftCount} borrador(es) guardado(s) en este dispositivo para que no pierdas tu trabajo.`
+                                        : ' Si lo necesitas, puedes redactar borradores temporales sin conexión y se enviarán al volver la señal.'}
                                 </p>
-                                <button
-                                    type="button"
-                                    onClick={() => void verifySession()}
-                                    className="btn-accent mt-2 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold cursor-pointer"
-                                >
-                                    <RefreshCw className="w-4 h-4" />
-                                    <span>Reintentar conexión</span>
-                                </button>
+                                {offlineDraftCount > 0 && (
+                                    <span className="home-badge px-3 py-1 rounded-full text-xs font-semibold">
+                                        {offlineDraftCount} borrador(es) en IndexedDB
+                                    </span>
+                                )}
+                                <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 mt-2 w-full">
+                                    <button
+                                        type="button"
+                                        onClick={() => void verifySession()}
+                                        className="btn-accent w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold cursor-pointer"
+                                    >
+                                        <RefreshCw className="w-4 h-4" />
+                                        <span>Reintentar conexión</span>
+                                    </button>
+                                    <button
+                                        id="continue-offline-drafts-btn"
+                                        type="button"
+                                        onClick={() => void enterOfflineDraftMode()}
+                                        className="btn-secondary w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold cursor-pointer"
+                                    >
+                                        <span>
+                                            {offlineDraftCount > 0
+                                                ? 'Continuar con mis borradores'
+                                                : 'Trabajar en borradores sin conexión'}
+                                        </span>
+                                    </button>
+                                </div>
                             </div>
                         )}
                     </div>
@@ -624,8 +779,10 @@ export default function App() {
                     online={serverOnline}
                     pendingChanges={pendingChanges}
                     errorMessage={errorMessage}
+                    infoMessage={infoMessage}
                     onRetry={() => void api.checkHealth()}
                     onDismissError={() => setErrorMessage(null)}
+                    onDismissInfo={() => setInfoMessage(null)}
                 />
             )}
 

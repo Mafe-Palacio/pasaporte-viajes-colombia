@@ -18,7 +18,15 @@
 		</PackageReference>
 		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.*" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.*" />
+		<PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="6.*" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Update="Data\Seed\*.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
 	</ItemGroup>
 
 </Project>

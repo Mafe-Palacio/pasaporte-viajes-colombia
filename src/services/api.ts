@@ -160,6 +160,7 @@ async function readError(res: Response): Promise<string> {
     try {
         const data = await res.clone().json();
         if (typeof data?.message === 'string') return data.message;
+        if (typeof data?.detail === 'string' && data.detail.trim()) return data.detail;
         if (data?.errors && typeof data.errors === 'object') {
             const first = Object.values(data.errors as Record<string, string[]>)[0];
             if (Array.isArray(first) && first[0]) return first[0];

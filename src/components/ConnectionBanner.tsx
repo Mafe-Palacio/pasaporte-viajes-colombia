@@ -1,28 +1,33 @@
 import React from 'react';
-import { WifiOff, AlertTriangle, X, RefreshCw, Loader2 } from 'lucide-react';
+import { WifiOff, AlertTriangle, X, RefreshCw, Loader2, CheckCircle2 } from 'lucide-react';
 
 interface ConnectionBannerProps {
   online: boolean;
   pendingChanges: number;
   errorMessage: string | null;
+  infoMessage?: string | null;
   onRetry: () => void;
   onDismissError: () => void;
+  onDismissInfo?: () => void;
 }
 
-/** Avisos de conectividad y sincronización sin obstruir la cabecera de navegación. */
+/** Avisos de conectividad, borradores offline en IndexedDB y sincronización. */
 export const ConnectionBanner: React.FC<ConnectionBannerProps> = ({
   online,
   pendingChanges,
   errorMessage,
+  infoMessage,
   onRetry,
-  onDismissError
+  onDismissError,
+  onDismissInfo
 }) => {
-  if (online && !errorMessage && pendingChanges === 0) return null;
+  if (online && !errorMessage && !infoMessage && pendingChanges === 0) return null;
 
   return (
     <div className="fixed top-[66px] md:top-[68px] inset-x-0 z-[180] flex flex-col items-center gap-2 px-3 pointer-events-none">
       {!online && (
         <div
+          id="offline-connection-banner"
           role="alert"
           className="pointer-events-auto max-w-2xl w-full rounded-xl px-4 py-3 flex items-center gap-3 text-xs sm:text-sm shadow-xl border"
           style={{
@@ -36,8 +41,8 @@ export const ConnectionBanner: React.FC<ConnectionBannerProps> = ({
             <p className="font-semibold leading-tight">Sin conexión con el servidor</p>
             <p className="text-xs opacity-90 mt-0.5 leading-snug">
               {pendingChanges > 0
-                ? `Tienes ${pendingChanges} cambio(s) pendiente(s). Se sincronizarán al volver la conexión.`
-                : 'Los cambios no se guardan sin conexión al servidor. Reintentando automáticamente…'}
+                ? `Tienes ${pendingChanges} borrador(es) guardado(s) localmente en IndexedDB. No se perderán al recargar y se sincronizarán al volver la señal.`
+                : 'Tus nuevos cambios se guardarán como borrador temporal en este dispositivo hasta que vuelva la conexión.'}
             </p>
           </div>
           <button
@@ -58,7 +63,28 @@ export const ConnectionBanner: React.FC<ConnectionBannerProps> = ({
           className="pointer-events-auto bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-strong)] rounded-full shadow-lg px-3.5 py-1.5 flex items-center gap-2 text-xs font-medium"
         >
           <Loader2 className="w-3.5 h-3.5 animate-spin text-accent-readable" aria-hidden="true" />
-          <span>Guardando cambios…</span>
+          <span>Sincronizando {pendingChanges} cambio(s) pendiente(s)…</span>
+        </div>
+      )}
+
+      {infoMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-auto max-w-2xl w-full rounded-xl px-4 py-3 flex items-center gap-3 text-xs sm:text-sm shadow-xl border bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-strong)]"
+        >
+          <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-[var(--color-home)]" strokeWidth={1.85} aria-hidden="true" />
+          <p className="flex-1 min-w-0">{infoMessage}</p>
+          {onDismissInfo && (
+            <button
+              type="button"
+              onClick={onDismissInfo}
+              aria-label="Cerrar aviso informativo"
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-surface-hover)] cursor-pointer flex-shrink-0"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 

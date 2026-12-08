@@ -12,7 +12,7 @@ namespace ColombiaTravel.Api.Controllers;
 [Authorize]
 public class TripsController : ApiControllerBase
 {
-    private const long MaxPhotoBytes = 8 * 1024 * 1024; // 8 MB
+    private const long MaxPhotoBytes = 5 * 1024 * 1024; // 5 MB según RNF-05
 
     private readonly AppDbContext _db;
     private readonly IPhotoStorage _photos;
@@ -37,10 +37,68 @@ public class TripsController : ApiControllerBase
         return trip;
     }
 
+    /// <summary>
+    /// Lista las visitas del usuario. Admite paginación opcional (?page=1&amp;pageSize=50) y siempre
+    /// entrega metadatos en cabeceras X-Total-Count, X-Page, X-Page-Size y X-Total-Pages (P-09).
+    /// </summary>
     [HttpGet]
-    public async Task<ActionResult<List<TripDto>>> GetAll(CancellationToken ct) =>
-        (await MyTrips().AsNoTracking().OrderByDescending(t => t.TripDate)
-            .Select(TripDto.FromEntity).ToListAsync(ct)).Select(t => Sign(t)!).ToList();
+    public async Task<ActionResult<List<TripDto>>> GetAll(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken ct)
+    {
+        var baseQuery = MyTrips().AsNoTracking().OrderByDescending(t => t.TripDate).ThenByDescending(t => t.CreatedAt);
+        var totalCount = await baseQuery.CountAsync(ct);
+
+        IQueryable<TripEntry> query = baseQuery;
+        int currentPage = 1;
+        int effectivePageSize = Math.Max(1, totalCount);
+        int totalPages = totalCount > 0 ? 1 : 0;
+
+        if (page.HasValue || pageSize.HasValue)
+        {
+            currentPage = Math.Max(1, page ?? 1);
+            effectivePageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+            totalPages = totalCount > 0 ? (int)Math.Ceiling(totalCount / (double)effectivePageSize) : 0;
+            query = baseQuery.Skip((currentPage - 1) * effectivePageSize).Take(effectivePageSize);
+        }
+
+        Response.Headers["X-Total-Count"] = totalCount.ToString();
+        Response.Headers["X-Page"] = currentPage.ToString();
+        Response.Headers["X-Page-Size"] = effectivePageSize.ToString();
+        Response.Headers["X-Total-Pages"] = totalPages.ToString();
+
+        var items = (await query.Select(TripDto.FromEntity).ToListAsync(ct))
+            .Select(t => Sign(t)!)
+            .ToList();
+        return items;
+    }
+
+    /// <summary>Lista paginada de visitas con cuerpo estructurado PagedResult&lt;TripDto&gt; (P-09).</summary>
+    [HttpGet("paged")]
+    [ProducesResponseType(typeof(PagedResult<TripDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<TripDto>>> GetPaged(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50,
+        CancellationToken ct = default)
+    {
+        var currentPage = Math.Max(1, page);
+        var effectivePageSize = Math.Clamp(pageSize, 1, 200);
+
+        var baseQuery = MyTrips().AsNoTracking().OrderByDescending(t => t.TripDate).ThenByDescending(t => t.CreatedAt);
+        var totalCount = await baseQuery.CountAsync(ct);
+        var totalPages = totalCount > 0 ? (int)Math.Ceiling(totalCount / (double)effectivePageSize) : 0;
+
+        var items = (await baseQuery
+                .Skip((currentPage - 1) * effectivePageSize)
+                .Take(effectivePageSize)
+                .Select(TripDto.FromEntity)
+                .ToListAsync(ct))
+            .Select(t => Sign(t)!)
+            .ToList();
+
+        return Ok(new PagedResult<TripDto>(items, currentPage, effectivePageSize, totalCount, totalPages));
+    }
 
     [HttpGet("municipality/{municipalityId}")]
     public async Task<ActionResult<List<TripDto>>> GetByMunicipality(string municipalityId, CancellationToken ct) =>
@@ -217,14 +275,19 @@ public class TripsController : ApiControllerBase
 
     [HttpPost("{id:guid}/photos")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaxPhotoBytes + 1024 * 1024)]
+    [RequestSizeLimit(MaxPhotoBytes + 512 * 1024)]
+    [ProducesResponseType(typeof(PhotoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
     public async Task<ActionResult<PhotoDto>> UploadPhoto(Guid id, [FromForm] PhotoUploadRequest req, CancellationToken ct)
     {
         if (!await MyTrips().AnyAsync(t => t.Id == id, ct)) return NotFound();
 
         var file = req.File;
         if (file.Length == 0) return BadRequest(new { message = "Archivo vacío." });
-        if (file.Length > MaxPhotoBytes) return BadRequest(new { message = "La foto supera los 8 MB." });
+        if (file.Length > MaxPhotoBytes)
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, new { message = "La foto supera el límite permitido de 5 MB." });
         if (!LocalPhotoStorage.IsAllowed(file))
             return BadRequest(new { message = "Solo se permiten imágenes .jpg, .png o .webp." });
 

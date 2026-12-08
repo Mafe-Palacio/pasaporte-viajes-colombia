@@ -1,13 +1,27 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using ColombiaTravel.Api.Data;
 using ColombiaTravel.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// ───────────── Logs estructurados (Serilog — Secc. 10.5) ─────────────
+builder.Host.UseSerilog((context, services, configuration) =>
+{
+    configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext();
+});
 
 // ───────────── Base de datos (Neon / PostgreSQL) ─────────────
 var rawConnection = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -47,6 +61,58 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+// ───────────── Contrato estándar de errores (ProblemDetails — P-09) ─────────────
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = ctx =>
+    {
+        ctx.ProblemDetails.Instance = ctx.HttpContext.Request.Path;
+        ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier;
+    };
+});
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+// ───────────── Rate Limiting en autenticación (P-08) ─────────────
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        var retrySeconds = 60;
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            retrySeconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+
+        context.HttpContext.Response.Headers.RetryAfter = retrySeconds.ToString();
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/problem+json";
+
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Demasiados intentos",
+            Detail = $"Has superado el límite de intentos de autenticación. Espera {retrySeconds} segundos e inténtalo de nuevo.",
+            Instance = context.HttpContext.Request.Path,
+            Type = "https://httpstatuses.com/429"
+        };
+        problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+        await context.HttpContext.Response.WriteAsJsonAsync(problem, token);
+    };
+
+    options.AddPolicy("auth-strict", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ip,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+});
+
 // ───────────── Servicios propios ─────────────
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
@@ -61,14 +127,33 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Storage:ServiceUrl"]))
 else
     builder.Services.AddSingleton<IPhotoStorage, LocalPhotoStorage>();
 
-// ───────────── CORS (para que el front en localhost pueda llamar la API) ─────────────
-var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>()
-              ?? new[] { "http://localhost:3000", "http://localhost:5173" };
+// ───────────── CORS estricto por entorno (RNF-03 / Secc. 10.5) ─────────────
+var configuredOrigins = (builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? Array.Empty<string>())
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Where(o => !string.IsNullOrWhiteSpace(o))
+    .ToArray();
+
+var safeOrigins = builder.Environment.IsDevelopment()
+    ? configuredOrigins
+    : configuredOrigins.Where(o => o != "*").ToArray();
+
+if (safeOrigins.Length == 0)
+{
+    safeOrigins = builder.Environment.IsDevelopment()
+        ? new[] { "http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173" }
+        : new[] { "https://mafe-palacio.github.io" };
+}
+
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 {
-    if (origins.Contains("*")) p.AllowAnyOrigin();
-    else p.WithOrigins(origins);
-    p.AllowAnyHeader().AllowAnyMethod();
+    if (builder.Environment.IsDevelopment() && safeOrigins.Contains("*"))
+        p.AllowAnyOrigin();
+    else
+        p.WithOrigins(safeOrigins);
+
+    p.AllowAnyHeader()
+     .AllowAnyMethod()
+     .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size", "X-Total-Pages", "Retry-After");
 }));
 
 // ───────────── Controladores + Swagger ─────────────
@@ -110,6 +195,21 @@ using (var scope = app.Services.CreateScope())
 }
 
 // ───────────── Pipeline HTTP ─────────────
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+app.UseSerilogRequestLogging(options =>
+{
+    options.GetLevel = (httpContext, _, ex) =>
+    {
+        if (ex is not null || httpContext.Response.StatusCode >= 500)
+            return LogEventLevel.Error;
+        if (httpContext.Request.Path.StartsWithSegments("/api/health"))
+            return LogEventLevel.Debug;
+        return LogEventLevel.Information;
+    };
+});
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -129,6 +229,7 @@ if (app.Services.GetRequiredService<IPhotoStorage>() is LocalPhotoStorage localS
 }
 
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

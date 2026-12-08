@@ -447,7 +447,7 @@ export const ColombiaInteractiveSvgMap: React.FC<ColombiaInteractiveSvgMapProps>
   }, []);
 
   const initPinchFromPointers = useCallback(() => {
-    const pts = Array.from(activePointersRef.current.values());
+    const pts = Array.from(activePointersRef.current.values()) as Array<{ x: number; y: number }>;
     if (pts.length < 2) return;
     const [a, b] = pts;
     const dist = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
@@ -508,7 +508,7 @@ export const ColombiaInteractiveSvgMap: React.FC<ColombiaInteractiveSvgMapProps>
 
     // 1. Pinch-to-zoom con 2 dedos
     if (activePointersRef.current.size >= 2 && pinchAnchorRef.current) {
-      const pts = Array.from(activePointersRef.current.values());
+      const pts = Array.from(activePointersRef.current.values()) as Array<{ x: number; y: number }>;
       const [a, b] = pts;
       const dist = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
       const midX = (a.x + b.x) / 2;
@@ -606,7 +606,10 @@ export const ColombiaInteractiveSvgMap: React.FC<ColombiaInteractiveSvgMapProps>
 
     // Si aún queda un dedo después de hacer pinch, reanclar suavemente para seguir arrastrando
     if (activePointersRef.current.size === 1) {
-      const [remainingId, pos] = Array.from(activePointersRef.current.entries())[0];
+      const entries = Array.from(activePointersRef.current.entries()) as Array<
+        [number, { x: number; y: number }]
+      >;
+      const [remainingId, pos] = entries[0];
       pinchAnchorRef.current = null;
       singlePanRef.current = {
         pointerId: remainingId,

@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
-import { AlertCircle, Camera, Trash2, Upload } from 'lucide-react';
+import { AlertCircle, Camera, Loader2, Trash2, Upload } from 'lucide-react';
 import { Municipality, TripEntry, TripPhoto } from '../../types';
 import { newId } from '../../services/api';
 import { trackedObjectURL } from '../../services/photoFiles';
+import { optimizePhotoForUpload } from '../../services/photoOptimizer';
 import { CameraDoodle } from '../summaryIcons';
 import { DoneButton } from '../DoneButton';
-
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB según RNF-05
-const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 interface VisitPhotosTabProps {
   municipality: Municipality;
@@ -37,41 +35,48 @@ export const VisitPhotosTab: React.FC<VisitPhotosTabProps> = ({
   onRetrySync
 }) => {
   const [uploadWarning, setUploadWarning] = useState<string | null>(null);
+  const [isOptimizing, setIsOptimizing] = useState(false);
   const photos = trip.photos || [];
 
-  const handleUploadFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+  const handleUploadFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files: File[] = e.target.files ? (Array.from(e.target.files) as File[]) : [];
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setIsOptimizing(true);
+    setUploadWarning(null);
 
     const accepted: TripPhoto[] = [];
     const rejectedReasons: string[] = [];
 
-    Array.from(files).forEach((file: File) => {
-      if (!ALLOWED_MIME_TYPES.has(file.type)) {
-        rejectedReasons.push(`"${file.name}": formato no soportado (usa JPG, PNG o WebP).`);
-        return;
+    try {
+      for (const rawFile of files) {
+        try {
+          const optimized = await optimizePhotoForUpload(rawFile);
+          accepted.push({
+            id: newId(),
+            tripEntryId: trip.id,
+            url: trackedObjectURL(optimized),
+            title: rawFile.name.replace(/\.[^/.]+$/, '').slice(0, 120),
+            caption: '',
+            uploadedAt: trip.tripDate
+          });
+        } catch (err) {
+          rejectedReasons.push(
+            err instanceof Error ? err.message : `"${rawFile.name}": no se pudo procesar.`
+          );
+        }
       }
-      if (file.size > MAX_PHOTO_BYTES) {
-        rejectedReasons.push(`"${file.name}": supera el límite de 5 MB.`);
-        return;
+
+      setUploadWarning(rejectedReasons.length > 0 ? rejectedReasons.join(' ') : null);
+
+      if (accepted.length > 0) {
+        onMarkDirty();
+        onUpdateTrip({ ...trip, photos: [...accepted, ...photos] });
       }
-      accepted.push({
-        id: newId(),
-        tripEntryId: trip.id,
-        url: trackedObjectURL(file),
-        title: file.name.replace(/\.[^/.]+$/, '').slice(0, 120),
-        caption: '',
-        uploadedAt: trip.tripDate
-      });
-    });
-
-    setUploadWarning(rejectedReasons.length > 0 ? rejectedReasons.join(' ') : null);
-
-    if (accepted.length > 0) {
-      onMarkDirty();
-      onUpdateTrip({ ...trip, photos: [...accepted, ...photos] });
+    } finally {
+      setIsOptimizing(false);
     }
-    e.target.value = '';
   };
 
   const handlePhotoMetaChange = (photoId: string, patch: { title?: string; caption?: string }) => {
@@ -90,20 +95,29 @@ export const VisitPhotosTab: React.FC<VisitPhotosTabProps> = ({
             Galería de la visita (<span className="font-mono-data">{photos.length}</span>)
           </h3>
           <p className="text-xs text-[var(--text-muted)]">
-            Recuerdos en {municipality.name} · JPG, PNG o WebP (máx. 5 MB por archivo)
+            Recuerdos en {municipality.name} · JPG, PNG o WebP (se optimiza a WebP máx. 5 MB sin GPS)
           </p>
         </div>
 
         {photos.length > 0 && (
-          <label className="btn-accent px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
-            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Subir fotos</span>
+          <label
+            className={`btn-accent px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 ${
+              isOptimizing ? 'opacity-70 pointer-events-none' : 'cursor-pointer'
+            }`}
+          >
+            {isOptimizing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{isOptimizing ? 'Optimizando…' : 'Subir fotos'}</span>
             <input
               type="file"
               multiple
+              disabled={isOptimizing}
               accept="image/jpeg,image/png,image/webp"
               className="hidden"
-              onChange={handleUploadFiles}
+              onChange={(e) => void handleUploadFiles(e)}
             />
           </label>
         )}
@@ -136,15 +150,24 @@ export const VisitPhotosTab: React.FC<VisitPhotosTabProps> = ({
               de Recuerdos.
             </p>
           </div>
-          <label className="btn-accent mt-1 px-5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 cursor-pointer">
-            <Camera className="w-4 h-4" aria-hidden="true" />
-            <span>Seleccionar fotografías</span>
+          <label
+            className={`btn-accent mt-1 px-5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 ${
+              isOptimizing ? 'opacity-70 pointer-events-none' : 'cursor-pointer'
+            }`}
+          >
+            {isOptimizing ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Camera className="w-4 h-4" aria-hidden="true" />
+            )}
+            <span>{isOptimizing ? 'Optimizando fotos…' : 'Seleccionar fotografías'}</span>
             <input
               type="file"
               multiple
+              disabled={isOptimizing}
               accept="image/jpeg,image/png,image/webp"
               className="hidden"
-              onChange={handleUploadFiles}
+              onChange={(e) => void handleUploadFiles(e)}
             />
           </label>
         </div>

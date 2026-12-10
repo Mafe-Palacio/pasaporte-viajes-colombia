@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import html2canvas from 'html2canvas';
 import {
+  AlertCircle,
   ArrowLeft,
   Plus,
   Camera,
@@ -16,10 +16,11 @@ import {
   Home,
   Download,
   Loader2,
-  Calendar
+  Calendar,
+  Users
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { Municipality, TripEntry, TripPhoto } from '../types';
+import { Municipality, TravelTag, TripEntry, TripPhoto } from '../types';
 import { newId } from '../services/api';
 import { useMunicipalityImage } from '../hooks/useMunicipalityImage';
 import { useTripWeather } from '../hooks/useTripWeather';
@@ -32,6 +33,19 @@ import { VisitExpensesTab } from './municipality/VisitExpensesTab';
 import { VisitExperienceTab } from './municipality/VisitExperienceTab';
 import { VisitRouteWeatherTab } from './municipality/VisitRouteWeatherTab';
 import { VisitPhotosTab } from './municipality/VisitPhotosTab';
+import { TravelersCountSelector } from './municipality/TravelersCountSelector';
+import {
+  DatePickerField,
+  MAX_VALID_DATE,
+  MIN_VALID_DATE,
+  isCompleteValidDate
+} from './municipality/DatePickerField';
+import {
+  TravelTagIcon,
+  TripTagsAndCompanionsEditor,
+  mergeCompanionsFromRaw
+} from './municipality/TripTagsAndCompanionsEditor';
+import { downloadStoryCardPng } from '../utils/storyCardGenerator';
 
 type EditableTab = Exclude<VisitTabId, 'resumen'>;
 
@@ -46,6 +60,9 @@ interface MunicipalityDetailProps {
   municipality: Municipality;
   trips: TripEntry[];
   homeMunicipalityId?: string | null;
+  availableTags?: TravelTag[];
+  savedCompanions?: string[];
+  onDismissCompanionSuggestion?: (name: string) => void;
   onSetHomeMunicipality?: (municipalityId: string | null) => void;
   onBack: () => void;
   onSaveTrip: (trip: TripEntry) => void;
@@ -96,6 +113,9 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
   municipality,
   trips,
   homeMunicipalityId,
+  availableTags = [],
+  savedCompanions = [],
+  onDismissCompanionSuggestion,
   onSetHomeMunicipality,
   onBack,
   onSaveTrip,
@@ -122,12 +142,19 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
   const [showNewVisitModal, setShowNewVisitModal] = useState(false);
   const [newVisitDate, setNewVisitDate] = useState(getTodayIsoDate);
   const [newVisitEndDate, setNewVisitEndDate] = useState('');
+  const [newVisitTravelersCount, setNewVisitTravelersCount] = useState<number>(1);
+  const [newVisitCompanions, setNewVisitCompanions] = useState<string[]>([]);
+  const [newVisitCompanionDraft, setNewVisitCompanionDraft] = useState('');
+  const [newVisitTagIds, setNewVisitTagIds] = useState<number[]>([]);
+  const [newVisitTags, setNewVisitTags] = useState<TravelTag[]>([]);
   const [newVisitAccommodation, setNewVisitAccommodation] = useState('');
   const [newVisitSummary, setNewVisitSummary] = useState('');
   const [newVisitDateError, setNewVisitDateError] = useState<string | null>(null);
 
   const [showStoryModal, setShowStoryModal] = useState(false);
   const [isGeneratingStory, setIsGeneratingStory] = useState(false);
+  const [storyError, setStoryError] = useState<string | null>(null);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const storyCardRef = useRef<HTMLDivElement>(null);
   const tabsBarRef = useRef<HTMLDivElement>(null);
 
@@ -184,10 +211,18 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
     });
   }, [isHome, currentTrip, weatherData, onSaveTrip]);
 
-  const firstTripPhotoUrl = useMemo(() => {
-    if (currentTrip?.photos?.length && currentTrip.photos[0]?.url) return currentTrip.photos[0].url;
-    return trips.find((t) => t.photos?.length)?.photos?.[0]?.url;
+  const firstTripPhoto = useMemo(() => {
+    if (currentTrip?.photos?.length && currentTrip.photos[0]?.url) {
+      return { photo: currentTrip.photos[0], tripId: currentTrip.id };
+    }
+    const fallbackTrip = trips.find((t) => t.photos?.length && t.photos[0]?.url);
+    if (fallbackTrip?.photos?.[0]) {
+      return { photo: fallbackTrip.photos[0], tripId: fallbackTrip.id };
+    }
+    return null;
   }, [currentTrip, trips]);
+
+  const firstTripPhotoUrl = firstTripPhoto?.photo.url;
 
   const {
     ref: storyImageRef,
@@ -224,6 +259,26 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
     handleGoToTab('resumen');
   };
 
+  const handleDownloadVisitPdf = async () => {
+    if (!currentTrip || isGeneratingPdf) return;
+    setIsGeneratingPdf(true);
+    try {
+      const { downloadVisitPdf } = await import('../utils/visitPdfGenerator');
+      await downloadVisitPdf({
+        municipality,
+        trip: currentTrip,
+        visitNumber: safeIndex + 1,
+        totalExpensesCop,
+        weatherData,
+        suggestedThermalFloor
+      });
+    } catch (err) {
+      console.error('Error al generar el PDF de la visita:', err);
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
   const handleStampCelebration = () => {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     try {
@@ -241,6 +296,11 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
   const openNewVisitModal = () => {
     setNewVisitDate(getTodayIsoDate());
     setNewVisitEndDate('');
+    setNewVisitTravelersCount(1);
+    setNewVisitCompanions([]);
+    setNewVisitCompanionDraft('');
+    setNewVisitTagIds([]);
+    setNewVisitTags([]);
     setNewVisitAccommodation('');
     setNewVisitSummary('');
     setNewVisitDateError(null);
@@ -249,6 +309,14 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
 
   const handleAddNewTrip = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isCompleteValidDate(newVisitDate)) {
+      setNewVisitDateError('Ingresa una fecha de inicio válida (año de 4 dígitos entre 1900 y 2100).');
+      return;
+    }
+    if (newVisitEndDate && !isCompleteValidDate(newVisitEndDate)) {
+      setNewVisitDateError('Ingresa una fecha de regreso válida (año de 4 dígitos entre 1900 y 2100).');
+      return;
+    }
     if (newVisitEndDate && newVisitEndDate < newVisitDate) {
       setNewVisitDateError('La fecha de regreso no puede ser anterior a la fecha de inicio.');
       return;
@@ -257,6 +325,7 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
     const formattedDate = formatSafePassportDate(newVisitDate);
     const formattedEndDate = newVisitEndDate ? formatSafePassportDate(newVisitEndDate) : null;
     const accommodation = newVisitAccommodation.trim() || null;
+    const finalCompanions = mergeCompanionsFromRaw(newVisitCompanions, newVisitCompanionDraft);
     const newTripId = newId();
     const newTrip: TripEntry = {
       id: newTripId,
@@ -268,6 +337,7 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
       endDate: formattedEndDate,
       label: `Visita ${trips.length + 1}: ${formattedDate}`,
       rating: 5,
+      travelersCount: Math.max(1, Math.min(99, Math.round(newVisitTravelersCount || 1))),
       accommodation,
       summary: newVisitSummary.trim(),
       foodReview: '',
@@ -287,11 +357,15 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
       doNotForgetNotes: '',
       climateFeeling: '',
       climateNotes: '',
+      tags: newVisitTags,
+      tagIds: newVisitTagIds,
+      companions: finalCompanions,
       expenses: [],
       photos: []
     };
 
     onSaveTrip(newTrip);
+    setNewVisitCompanionDraft('');
     setShowNewVisitModal(false);
     setSelectedTripIndex(trips.length);
     setActiveTab('resumen');
@@ -329,22 +403,30 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
   }, [lightboxIndex, currentTrip?.photos?.length]);
 
   const handleDownloadStory = async () => {
-    if (!storyCardRef.current) return;
+    if (!currentTrip || isGeneratingStory) return;
     setIsGeneratingStory(true);
+    setStoryError(null);
     try {
-      const canvas = await html2canvas(storyCardRef.current, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: null
+      const usingOwnPhoto = Boolean(
+        firstTripPhoto && storyImageUrl && storyImageUrl === firstTripPhoto.photo.url
+      );
+      await downloadStoryCardPng({
+        municipality,
+        trip: {
+          ...currentTrip,
+          id: usingOwnPhoto && firstTripPhoto ? firstTripPhoto.tripId : currentTrip.id
+        },
+        totalExpensesCop,
+        photoUrl: storyImageUrl,
+        photoId: usingOwnPhoto && firstTripPhoto ? firstTripPhoto.photo.id : null
       });
-      const dataUrl = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.download = `Pasaporte_${municipality.name}.png`;
-      link.href = dataUrl;
-      link.click();
     } catch (err) {
       console.error('Error generating story card:', err);
+      setStoryError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'No se pudo generar la imagen PNG. Intenta nuevamente.'
+      );
     } finally {
       setIsGeneratingStory(false);
     }
@@ -364,10 +446,10 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pt-4 sm:pt-6 pb-24 md:pb-16 px-4 sm:px-6 lg:px-8 print:p-0">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pt-4 sm:pt-6 pb-24 md:pb-16 px-4 sm:px-6 lg:px-8">
       <div className="max-w-6xl mx-auto space-y-5">
         {/* Barra superior contextual (Volver + Acciones secundarias limpias) */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <button
             id="back-to-regional-btn"
             type="button"
@@ -410,16 +492,27 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                 <button
                   id="export-pdf-btn"
                   type="button"
-                  onClick={() => window.print()}
-                  className="btn-secondary px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  disabled={isGeneratingPdf}
+                  onClick={() => void handleDownloadVisitPdf()}
+                  className="btn-secondary px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                  title="Descargar informe completo de la visita en PDF"
                 >
-                  <FileDown className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                  <span className="hidden sm:inline">PDF</span>
+                  {isGeneratingPdf ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-accent-readable" aria-hidden="true" />
+                  ) : (
+                    <FileDown className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {isGeneratingPdf ? 'Generando...' : 'PDF'}
+                  </span>
                 </button>
                 <button
                   id="share-story-btn"
                   type="button"
-                  onClick={() => setShowStoryModal(true)}
+                  onClick={() => {
+                    setStoryError(null);
+                    setShowStoryModal(true);
+                  }}
                   className="btn-secondary px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
@@ -586,16 +679,40 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                     {municipality.name}
                   </h1>
 
-                  <p className="font-mono-data text-xs text-[var(--text-secondary)]">
-                    Visita {safeIndex + 1} · {currentTrip.tripDate}
-                    {currentTrip.endDate ? ` – ${currentTrip.endDate}` : ''} · ★ {currentTrip.rating}/5
-                    {currentTrip.accommodation ? ` · ${currentTrip.accommodation}` : ''}
+                  <p className="font-mono-data text-xs text-[var(--text-secondary)] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <span>
+                      Visita {safeIndex + 1} · {currentTrip.tripDate}
+                      {currentTrip.endDate ? ` – ${currentTrip.endDate}` : ''} · ★ {currentTrip.rating}/5
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      · <Users className="w-3 h-3 text-accent-readable" aria-hidden="true" />
+                      {currentTrip.travelersCount || 1}{' '}
+                      {(currentTrip.travelersCount || 1) === 1 ? 'persona' : 'personas'}
+                      {currentTrip.companions && currentTrip.companions.length > 0
+                        ? ` · ${currentTrip.companions.join(', ')}`
+                        : ''}
+                    </span>
+                    {currentTrip.accommodation ? <span>· {currentTrip.accommodation}</span> : null}
                   </p>
+
+                  {currentTrip.tags && currentTrip.tags.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {currentTrip.tags.map((tag) => (
+                        <span
+                          key={tag.id}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--bg-surface-2)] border border-dashed border-[var(--border-strong)] text-[var(--text-secondary)]"
+                        >
+                          <TravelTagIcon name={tag.icon} className="w-2.5 h-2.5 text-accent-readable" />
+                          <span>{tag.name}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Acciones de visita (agregar nueva + eliminar) */}
-              <div className="flex flex-wrap items-center gap-2 sm:flex-shrink-0 print:hidden">
+              <div className="flex flex-wrap items-center gap-2 sm:flex-shrink-0">
                 <button
                   id="add-new-visit-btn"
                   type="button"
@@ -621,7 +738,7 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
 
             {/* ESTADO C (2+ visitas): Franja de vistas previas y pestañas independientes (HU-03) */}
             {trips.length >= 2 && (
-              <section aria-label="Historial de visitas al municipio" className="print:hidden">
+              <section aria-label="Historial de visitas al municipio">
                 <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1">
                   {trips.map((t, idx) => {
                     const isSelected = idx === safeIndex;
@@ -667,7 +784,7 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
             )}
 
             {/* Sub-navegación limpia de 5 pestañas */}
-            <div ref={tabsBarRef} className="scroll-mt-20 print:hidden">
+            <div ref={tabsBarRef} className="scroll-mt-20">
               <div
                 role="tablist"
                 aria-label="Secciones de la visita"
@@ -734,6 +851,9 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
               <VisitExperienceTab
                 municipality={municipality}
                 trip={currentTrip}
+                availableTags={availableTags}
+                savedCompanions={savedCompanions}
+                onDismissCompanionSuggestion={onDismissCompanionSuggestion}
                 dirty={dirtyTabs.experiencia}
                 isSaving={isSaving}
                 hasSyncProblem={hasSyncProblem}
@@ -798,7 +918,7 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
             aria-labelledby="new-visit-title"
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleAddNewTrip}
-            className="surface-card p-6 max-w-md w-full shadow-2xl space-y-4"
+            className="surface-card p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -827,23 +947,18 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                 >
                   Fecha de inicio
                 </label>
-                <div className="relative">
-                  <Calendar
-                    className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="new-visit-date"
-                    type="date"
-                    value={newVisitDate}
-                    onChange={(e) => {
-                      setNewVisitDate(e.target.value);
-                      setNewVisitDateError(null);
-                    }}
-                    className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
-                    required
-                  />
-                </div>
+                <DatePickerField
+                  id="new-visit-date"
+                  value={newVisitDate}
+                  min={MIN_VALID_DATE}
+                  max={MAX_VALID_DATE}
+                  required
+                  align="left"
+                  onChange={(nextIso) => {
+                    setNewVisitDate(nextIso);
+                    setNewVisitDateError(null);
+                  }}
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -853,23 +968,18 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                 >
                   Fecha de regreso <span className="font-normal text-[var(--text-muted)]">(opcional)</span>
                 </label>
-                <div className="relative">
-                  <Calendar
-                    className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="new-visit-end-date"
-                    type="date"
-                    min={newVisitDate}
-                    value={newVisitEndDate}
-                    onChange={(e) => {
-                      setNewVisitEndDate(e.target.value);
-                      setNewVisitDateError(null);
-                    }}
-                    className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
-                  />
-                </div>
+                <DatePickerField
+                  id="new-visit-end-date"
+                  value={newVisitEndDate}
+                  min={isCompleteValidDate(newVisitDate) ? newVisitDate : MIN_VALID_DATE}
+                  max={MAX_VALID_DATE}
+                  allowClear
+                  align="right"
+                  onChange={(nextIso) => {
+                    setNewVisitEndDate(nextIso);
+                    setNewVisitDateError(null);
+                  }}
+                />
               </div>
             </div>
 
@@ -878,6 +988,28 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                 {newVisitDateError}
               </p>
             )}
+
+            <TravelersCountSelector
+              id="new-visit-travelers-count"
+              value={newVisitTravelersCount}
+              onChange={setNewVisitTravelersCount}
+            />
+
+            <TripTagsAndCompanionsEditor
+              compact
+              availableTags={availableTags}
+              selectedTagIds={newVisitTagIds}
+              onChangeTags={(ids, tags) => {
+                setNewVisitTagIds(ids);
+                setNewVisitTags(tags);
+              }}
+              companions={newVisitCompanions}
+              savedCompanions={savedCompanions}
+              onChangeCompanions={setNewVisitCompanions}
+              onDismissSuggestion={onDismissCompanionSuggestion}
+              draftValue={newVisitCompanionDraft}
+              onDraftChange={setNewVisitCompanionDraft}
+            />
 
             <div className="space-y-1.5">
               <label
@@ -962,28 +1094,30 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                   storyImageRef.current = el;
                 }
               }}
-              className="relative aspect-[9/16] max-h-[58vh] mx-auto rounded-2xl overflow-hidden bg-[#0F1216] text-white flex flex-col justify-between p-6 border border-white/15"
+              className="relative aspect-[9/16] max-h-[58vh] mx-auto rounded-2xl overflow-hidden bg-[#2A0B15] text-white flex flex-col justify-between p-5 border border-white/15"
             >
               {storyImageUrl && (
                 <img
                   src={storyImageUrl}
                   alt={municipality.name}
                   onError={onStoryImageError}
-                  crossOrigin="anonymous"
-                  className="absolute inset-0 w-full h-full object-cover opacity-55"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover opacity-70"
                 />
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0F1216] via-[#0F1216]/35 to-[#0F1216]/60" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#16090D] via-[#16090D]/35 to-[#16090D]/65" />
 
-              <div className="relative z-10 flex items-center justify-between">
-                <span className="font-mono-data text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 rounded-md bg-white/15 backdrop-blur-xs">
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="font-mono-data text-[8.5px] uppercase tracking-[0.1em] px-2 py-0.5 rounded-md bg-white/15 border border-[#E5C158]/30 backdrop-blur-xs whitespace-nowrap">
                   Pasaporte Colombia
                 </span>
-                <span className="font-mono-data text-xs">{currentTrip.tripDate}</span>
+                <span className="font-mono-data text-[10.5px] text-white/90 shrink-0 whitespace-nowrap">
+                  {currentTrip.tripDate}
+                </span>
               </div>
 
               <div className="relative z-10 space-y-2">
-                <p className="font-mono-data text-[11px] uppercase tracking-widest text-white/75">
+                <p className="font-mono-data text-[10.5px] uppercase tracking-widest text-[#E5C158]">
                   {municipality.departmentName}
                 </p>
                 <h4 className="font-display text-3xl font-medium leading-tight">
@@ -994,14 +1128,25 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
                     “{currentTrip.summary}”
                   </p>
                 )}
-                <div className="pt-2 flex items-center justify-between text-xs font-mono-data border-t border-white/15">
-                  <span>★ {currentTrip.rating}/5</span>
-                  <span>$ {formatThousands(totalExpensesCop)} COP</span>
+                <div className="pt-2 flex items-center justify-between gap-2 text-xs font-mono-data border-t border-white/15">
+                  <span className="whitespace-nowrap">★ {currentTrip.rating}/5</span>
+                  <span className="whitespace-nowrap">$ {formatThousands(totalExpensesCop)} COP</span>
                 </div>
               </div>
             </div>
 
+            {storyError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl px-3 py-2 text-xs border bg-[var(--color-danger-tint)] border-[var(--color-danger-border)] text-[var(--color-danger)]"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                <span>{storyError}</span>
+              </div>
+            )}
+
             <button
+              id="download-story-png-btn"
               type="button"
               disabled={isGeneratingStory}
               onClick={() => void handleDownloadStory()}
@@ -1012,7 +1157,7 @@ export const MunicipalityDetail: React.FC<MunicipalityDetailProps> = ({
               ) : (
                 <Download className="w-4 h-4" />
               )}
-              <span>{isGeneratingStory ? 'Generando imagen…' : 'Descargar PNG'}</span>
+              <span>{isGeneratingStory ? 'Generando PNG...' : 'Descargar PNG'}</span>
             </button>
           </div>
         </div>

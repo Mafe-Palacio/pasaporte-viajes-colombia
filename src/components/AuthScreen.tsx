@@ -18,6 +18,8 @@ import * as api from '../services/api';
 import { getSavedDarkMode } from '../utils/colorUtils';
 import { ColombiaMapBackdrop } from './auth/ColombiaMapBackdrop';
 import { ColombiaCoatOfArms } from './auth/ColombiaCoatOfArms';
+import { useCapsLock } from '../hooks/useCapsLock';
+import { CapsLockInlineBadge } from './CapsLockIndicator';
 
 interface AuthScreenProps {
   onLoginSuccess: (email: string) => void;
@@ -71,6 +73,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [forgotSent, setForgotSent] = useState(false);
   const [isMapPaused, setIsMapPaused] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => getSavedDarkMode());
+  const [focusedPasswordField, setFocusedPasswordField] = useState<
+    null | 'login' | 'register-password' | 'register-confirm'
+  >(null);
+  const { capsLockState } = useCapsLock();
   const forgotInputRef = useRef<HTMLInputElement>(null);
 
   // Sincronización con el tema global controlado desde el menú flotante inferior derecho (ThemeFloatingMenu)
@@ -123,6 +129,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setConfirmTouched(false);
     setShowPassword(false);
     setShowConfirmPassword(false);
+    setFocusedPasswordField(null);
   };
 
   const handleSubmit = async (e: React.FormEvent, submitMode: 'login' | 'register') => {
@@ -287,6 +294,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               value={password}
+              onFocus={() => setFocusedPasswordField('login')}
+              onBlur={() => setFocusedPasswordField((prev) => (prev === 'login' ? null : prev))}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#240711]/85 text-[#FBF5E8] placeholder:text-[#E7D3A8]/62 text-sm border border-[#D4AF37]/32 focus:border-[#E5C158] focus:outline-none focus:ring-2 focus:ring-[#E5C158]/40 transition-all"
@@ -305,6 +314,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               )}
             </button>
           </div>
+          {!isRegister && focusedPasswordField === 'login' && (
+            <CapsLockInlineBadge capsLockState={capsLockState} variant="leather" className="mt-1" />
+          )}
         </div>
 
         {!isRegister && formError && (
@@ -586,6 +598,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={password}
+                onFocus={() => setFocusedPasswordField('register-password')}
+                onBlur={() =>
+                  setFocusedPasswordField((prev) => (prev === 'register-password' ? null : prev))
+                }
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Crea tu contraseña"
                 className="w-full pl-11 pr-11 py-2.5 rounded-full bg-white/90 text-[#230912] placeholder:text-[#8A7A68] text-[13.5px] border border-[#C9B387] focus:border-[#4A1525] focus:outline-none focus:ring-2 focus:ring-[#4A1525]/18 transition-all shadow-2xs"
@@ -604,6 +620,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 )}
               </button>
             </div>
+            {isRegister && focusedPasswordField === 'register-password' && (
+              <CapsLockInlineBadge
+                capsLockState={capsLockState}
+                variant="paper"
+                className="mt-1 ml-2"
+              />
+            )}
           </div>
 
           {/* Confirmar contraseña */}
@@ -626,8 +649,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 autoComplete="new-password"
                 value={confirmPassword}
                 aria-invalid={showConfirmMismatch}
+                onFocus={() => setFocusedPasswordField('register-confirm')}
                 onBlur={() => {
                   if (confirmPassword.length > 0) setConfirmTouched(true);
+                  setFocusedPasswordField((prev) => (prev === 'register-confirm' ? null : prev));
                 }}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value);
@@ -658,6 +683,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 )}
               </button>
             </div>
+            {isRegister && focusedPasswordField === 'register-confirm' && (
+              <CapsLockInlineBadge
+                capsLockState={capsLockState}
+                variant="paper"
+                className="mt-1 ml-2"
+              />
+            )}
             {showConfirmMismatch && (
               <p className="pl-3 text-[11px] font-medium text-[#B91C1C]">
                 Las contraseñas no coinciden.

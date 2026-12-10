@@ -16,11 +16,13 @@ public class TripsController : ApiControllerBase
 
     private readonly AppDbContext _db;
     private readonly IPhotoStorage _photos;
+    private readonly IPassportMilestoneService _milestones;
 
-    public TripsController(AppDbContext db, IPhotoStorage photos)
+    public TripsController(AppDbContext db, IPhotoStorage photos, IPassportMilestoneService milestones)
     {
         _db = db;
         _photos = photos;
+        _milestones = milestones;
     }
 
     // Todas las consultas parten de aquí: así es imposible leer viajes de otro usuario.
@@ -100,6 +102,45 @@ public class TripsController : ApiControllerBase
         return Ok(new PagedResult<TripDto>(items, currentPage, effectivePageSize, totalCount, totalPages));
     }
 
+    /// <summary>Catálogo activo de etiquetas de viaje sembrado en BD (P-12).</summary>
+    [HttpGet("tags")]
+    [ProducesResponseType(typeof(List<TravelTagDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<TravelTagDto>>> GetTags(CancellationToken ct)
+        => await _db.TravelTags
+            .AsNoTracking()
+            .Where(t => t.IsActive)
+            .OrderBy(t => t.DisplayOrder)
+            .ThenBy(t => t.Id)
+            .Select(t => new TravelTagDto(t.Id, t.Code, t.Name, t.Icon))
+            .ToListAsync(ct);
+
+    /// <summary>Nombres únicos de compañeros de viaje usados previamente por el usuario (P-12).</summary>
+    [HttpGet("companions")]
+    [ProducesResponseType(typeof(List<string>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<string>>> GetCompanions(CancellationToken ct)
+    {
+        var lists = await MyTrips()
+            .AsNoTracking()
+            .Where(t => t.Companions.Count > 0)
+            .Select(t => t.Companions)
+            .ToListAsync(ct);
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var unique = new List<string>();
+        foreach (var list in lists)
+        {
+            foreach (var raw in list)
+            {
+                var cleaned = raw?.Trim();
+                if (!string.IsNullOrWhiteSpace(cleaned) && seen.Add(cleaned))
+                    unique.Add(cleaned);
+            }
+        }
+
+        unique.Sort(StringComparer.CurrentCultureIgnoreCase);
+        return unique;
+    }
+
     [HttpGet("municipality/{municipalityId}")]
     public async Task<ActionResult<List<TripDto>>> GetByMunicipality(string municipalityId, CancellationToken ct) =>
         (await MyTrips().AsNoTracking().Where(t => t.MunicipalityId == municipalityId)
@@ -116,7 +157,17 @@ public class TripsController : ApiControllerBase
     public async Task<ActionResult<TripDto>> Create(TripWriteRequest req, CancellationToken ct)
     {
         if (req.EndDate.HasValue && req.EndDate.Value < req.TripDate!.Value)
-            return BadRequest(new { message = "La fecha de fin no puede ser anterior a la fecha de inicio del viaje." });
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Fechas inválidas",
+                detail: "La fecha de fin no puede ser anterior a la fecha de inicio del viaje.");
+
+        var travelersCount = req.TravelersCount ?? 1;
+        if (travelersCount < 1 || travelersCount > 99)
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Cantidad de personas inválida",
+                detail: "La cantidad de personas que viajaron debe estar entre 1 y 99.");
 
         if (!await _db.Municipalities.AnyAsync(m => m.Id == req.MunicipalityId, ct))
             return BadRequest(new { message = "El municipio no existe." });
@@ -126,12 +177,15 @@ public class TripsController : ApiControllerBase
         // Si el front reintenta una creación que ya se guardó, no duplicamos: actualizamos el mismo viaje.
         if (req.Id is { } clientId)
         {
-            var existing = await _db.TripEntries.FirstOrDefaultAsync(t => t.Id == clientId, ct);
+            var existing = await _db.TripEntries
+                .Include(t => t.TripTags)
+                .FirstOrDefaultAsync(t => t.Id == clientId, ct);
             if (existing is not null)
             {
                 if (existing.UserId != userId) return Conflict(new { message = "Ese Id ya está en uso." });
                 existing.MunicipalityId = req.MunicipalityId;
                 Apply(existing, req);
+                await SyncTripTagsAsync(existing, req.TagIds, ct);
                 existing.UpdatedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync(ct);
                 var existingDto = await GetDtoAsync(clientId, ct);
@@ -149,6 +203,7 @@ public class TripsController : ApiControllerBase
         };
         if (req.Id is { } newId) trip.Id = newId;
         Apply(trip, req);
+        await SyncTripTagsAsync(trip, req.TagIds, ct);
 
         if (string.IsNullOrWhiteSpace(trip.Label))
         {
@@ -158,6 +213,7 @@ public class TripsController : ApiControllerBase
 
         _db.TripEntries.Add(trip);
         await _db.SaveChangesAsync(ct);
+        await _milestones.EvaluateAndSyncAsync(userId, ct);
 
         return CreatedAtAction(nameof(GetById), new { id = trip.Id }, await GetDtoAsync(trip.Id, ct));
     }
@@ -167,9 +223,21 @@ public class TripsController : ApiControllerBase
     public async Task<ActionResult<TripDto>> Update(Guid id, TripWriteRequest req, CancellationToken ct)
     {
         if (req.EndDate.HasValue && req.EndDate.Value < req.TripDate!.Value)
-            return BadRequest(new { message = "La fecha de fin no puede ser anterior a la fecha de inicio del viaje." });
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Fechas inválidas",
+                detail: "La fecha de fin no puede ser anterior a la fecha de inicio del viaje.");
 
-        var trip = await MyTrips().FirstOrDefaultAsync(t => t.Id == id, ct);
+        var travelersCount = req.TravelersCount ?? 1;
+        if (travelersCount < 1 || travelersCount > 99)
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Cantidad de personas inválida",
+                detail: "La cantidad de personas que viajaron debe estar entre 1 y 99.");
+
+        var trip = await MyTrips()
+            .Include(t => t.TripTags)
+            .FirstOrDefaultAsync(t => t.Id == id, ct);
         if (trip is null) return NotFound();
 
         if (req.MunicipalityId != trip.MunicipalityId &&
@@ -178,6 +246,7 @@ public class TripsController : ApiControllerBase
 
         trip.MunicipalityId = req.MunicipalityId;
         Apply(trip, req);
+        await SyncTripTagsAsync(trip, req.TagIds, ct);
         trip.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
 
@@ -196,6 +265,7 @@ public class TripsController : ApiControllerBase
         var urls = trip.Photos.Select(p => p.Url).ToList();
         _db.TripEntries.Remove(trip); // gastos y fotos se borran en cascada
         await _db.SaveChangesAsync(ct);
+        await _milestones.EvaluateAndSyncAsync(CurrentUserId, ct);
 
         foreach (var key in urls) await _photos.DeleteAsync(key, ct);
         return NoContent();
@@ -307,6 +377,28 @@ public class TripsController : ApiControllerBase
         return Ok(new PhotoDto(photo.Id, id, _photos.GetUrl(photo.Url), photo.Title, photo.Caption, photo.UploadedAt));
     }
 
+    /// <summary>
+    /// Sirve el contenido binario de una foto propia del usuario autenticado (respaldo seguro CORS para Canvas 2D y PDF).
+    /// </summary>
+    [HttpGet("{tripId:guid}/photos/{photoId:guid}/content")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPhotoContent(Guid tripId, Guid photoId, CancellationToken ct)
+    {
+        var photo = await _db.TripPhotos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                p => p.Id == photoId && p.TripEntryId == tripId && p.TripEntry.UserId == CurrentUserId,
+                ct);
+        if (photo is null) return NotFound();
+
+        var opened = await _photos.OpenReadAsync(photo.Url, ct);
+        if (opened is null) return NotFound();
+
+        Response.Headers.CacheControl = "private, max-age=3600";
+        return File(opened.Value.Content, opened.Value.ContentType);
+    }
+
     [HttpPut("{id:guid}/photos/{photoId:guid}")]
     [ProducesResponseType(typeof(PhotoDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -345,6 +437,7 @@ public class TripsController : ApiControllerBase
         trip.EndDate = req.EndDate;
         trip.Label = req.Label?.Trim() ?? trip.Label;
         trip.Rating = req.Rating;
+        trip.TravelersCount = req.TravelersCount ?? 1;
         trip.Accommodation = string.IsNullOrWhiteSpace(req.Accommodation) ? null : req.Accommodation.Trim();
         trip.Summary = req.Summary;
         trip.FoodReview = req.FoodReview;
@@ -358,5 +451,55 @@ public class TripsController : ApiControllerBase
         trip.ClimateNotes = req.ClimateNotes;
         trip.WeatherAvgTempC = req.WeatherAvgTempC;
         trip.WeatherCondition = string.IsNullOrWhiteSpace(req.WeatherCondition) ? null : req.WeatherCondition.Trim();
+        if (req.Companions is not null)
+            trip.Companions = SanitizeCompanions(req.Companions);
+    }
+
+    private static List<string> SanitizeCompanions(IEnumerable<string> raw)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+        foreach (var item in raw)
+        {
+            var cleaned = (item ?? string.Empty).Trim();
+            if (cleaned.Length == 0) continue;
+            if (cleaned.Length > 60) cleaned = cleaned[..60];
+            if (seen.Add(cleaned))
+            {
+                result.Add(cleaned);
+                if (result.Count >= 20) break;
+            }
+        }
+        return result;
+    }
+
+    private async Task SyncTripTagsAsync(TripEntry trip, List<int>? tagIds, CancellationToken ct)
+    {
+        if (tagIds is null) return;
+
+        var requestedIds = tagIds.Distinct().ToList();
+        var validIds = requestedIds.Count == 0
+            ? new HashSet<int>()
+            : (await _db.TravelTags
+                .AsNoTracking()
+                .Where(t => t.IsActive && requestedIds.Contains(t.Id))
+                .Select(t => t.Id)
+                .ToListAsync(ct)).ToHashSet();
+
+        var toRemove = trip.TripTags.Where(tt => !validIds.Contains(tt.TravelTagId)).ToList();
+        foreach (var rem in toRemove) trip.TripTags.Remove(rem);
+
+        var currentIds = trip.TripTags.Select(tt => tt.TravelTagId).ToHashSet();
+        foreach (var id in validIds)
+        {
+            if (!currentIds.Contains(id))
+            {
+                trip.TripTags.Add(new TripEntryTag
+                {
+                    TripEntryId = trip.Id,
+                    TravelTagId = id
+                });
+            }
+        }
     }
 }

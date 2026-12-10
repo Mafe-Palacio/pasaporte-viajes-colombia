@@ -20,10 +20,13 @@ import { PassportVisualCard } from './explorer/PassportVisualCard';
 interface CountryExplorerProps {
   departments: Department[];
   homeDepartmentId?: string | null;
+  userId?: string | null;
   userName?: string;
+  onUpdateUserName?: (nextName: string) => void | Promise<void>;
   onSelectDepartment: (deptId: string) => void;
   onNavigateToRecuerdos?: () => void;
   onNavigateToReportes?: () => void;
+  onNavigateToPerfil?: () => void;
   onLogout?: () => void;
 }
 
@@ -82,10 +85,13 @@ const PassportInkStampIcon: React.FC<{ isHome: boolean }> = ({ isHome }) => (
 export const CountryExplorer: React.FC<CountryExplorerProps> = ({
   departments,
   homeDepartmentId,
+  userId,
   userName,
+  onUpdateUserName,
   onSelectDepartment,
   onNavigateToRecuerdos,
   onNavigateToReportes,
+  onNavigateToPerfil,
   onLogout
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -139,8 +145,11 @@ export const CountryExplorer: React.FC<CountryExplorerProps> = ({
         onSelectExplorador={() => {}}
         onSelectRecuerdos={onNavigateToRecuerdos}
         onSelectReportes={onNavigateToReportes}
+        onSelectPerfil={onNavigateToPerfil}
         onLogout={onLogout}
+        userId={userId}
         userName={userName}
+        onUpdateUserName={onUpdateUserName}
       />
 
       {/* 2. Layout principal de 2 columnas (mismas proporciones exactas que RegionalExplorer para cero saltos) */}

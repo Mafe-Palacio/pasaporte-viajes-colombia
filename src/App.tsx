@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Award, Loader2, RefreshCw, X } from 'lucide-react';
 import { AppNavbar } from './components/AppNavbar';
 import { AuthScreen } from './components/AuthScreen';
 import { CountryExplorer } from './components/CountryExplorer';
@@ -12,7 +12,9 @@ import { RegionalExplorer } from './components/RegionalExplorer';
 import { MunicipalityDetail } from './components/MunicipalityDetail';
 import { MemoriesWall } from './components/MemoriesWall';
 import { TravelReports } from './components/TravelReports';
+import { ProfilePassportPage } from './pages/ProfilePassportPage';
 import { ThemeFloatingMenu } from './components/ThemeFloatingMenu';
+import { CapsLockIndicator } from './components/CapsLockIndicator';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { OfflineDoodle, PassportDoodle } from './components/summaryIcons';
 import { getSavedDarkMode } from './utils/colorUtils';
@@ -21,7 +23,7 @@ import {
     MUNICIPALITIES_MOCK,
     getMunicipalitiesForDepartment
 } from './data/colombiaData';
-import { Municipality, TripEntry, TripPhoto } from './types';
+import { Municipality, PassportMilestonesData, TravelTag, TripEntry, TripPhoto } from './types';
 import * as api from './services/api';
 import { TripSync, rehydrateDraftsWithServer } from './services/tripSync';
 import {
@@ -35,7 +37,12 @@ import { clearTrackedFiles } from './services/photoFiles';
 import { toUrl, fromLocation } from './utils/routing';
 
 function isAuthenticatedAppRoute(route: string): boolean {
-    if (route === '/explorador' || route === '/recuerdos' || route === '/reportes') {
+    if (
+        route === '/explorador' ||
+        route === '/recuerdos' ||
+        route === '/reportes' ||
+        route === '/perfil'
+    ) {
         return true;
     }
     if (route.startsWith('/departamento/')) {
@@ -77,6 +84,7 @@ export default function App() {
     // La sesión real la valida el servidor (JWT). Si hay un token guardado se verifica antes de entrar.
     const [phase, setPhase] = useState<AuthPhase>(() => (api.hasSession() ? 'checking' : 'anon'));
     const isAuthenticated = phase === 'authed';
+    const [userId, setUserId] = useState<string | null>(() => api.getSessionUser()?.id ?? null);
     const [userName, setUserName] = useState<string>(() => api.getSessionUser()?.name ?? '');
     const [authNotice, setAuthNotice] = useState<string | null>(null);
     const authRef = useRef<boolean>(false);
@@ -136,6 +144,55 @@ export default function App() {
     const [trips, setTrips] = useState<TripEntry[]>([]);
     const tripsRef = useRef<TripEntry[]>([]);
     const [homeMunicipalityId, setHomeMunicipalityId] = useState<string | null>(null);
+    const [passportData, setPassportData] = useState<PassportMilestonesData | null>(null);
+    const [passportLoading, setPassportLoading] = useState<boolean>(false);
+    const [passportError, setPassportError] = useState<string | null>(null);
+    const [travelTags, setTravelTags] = useState<TravelTag[]>([]);
+    const [recentCompanions, setRecentCompanions] = useState<string[]>([]);
+    const [dismissedCompanions, setDismissedCompanions] = useState<string[]>([]);
+    const refreshPassportRef = useRef<() => void>(() => {});
+
+    const refreshPassportMilestones = useCallback(async () => {
+        if (!api.hasSession()) return;
+        setPassportLoading(true);
+        setPassportError(null);
+        try {
+            const data = await api.getPassportMilestones();
+            setPassportData(data);
+        } catch (err) {
+            if (!(err instanceof api.ApiError && (err.isNetwork || err.status === 401))) {
+                setPassportError(
+                    err instanceof Error ? err.message : 'No se pudieron cargar los sellos del pasaporte.'
+                );
+            }
+        } finally {
+            setPassportLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        refreshPassportRef.current = () => {
+            void refreshPassportMilestones();
+        };
+    }, [refreshPassportMilestones]);
+
+    const handleMarkPassportSeen = useCallback((stampKeys?: string[]) => {
+        const keySet = stampKeys && stampKeys.length > 0 ? new Set(stampKeys) : null;
+        setPassportData((prev) => {
+            if (!prev) return prev;
+            const milestones = prev.milestones.map((m) =>
+                !keySet || keySet.has(m.stampKey) ? { ...m, isNew: false } : m
+            );
+            const completedDepartments = prev.completedDepartments.map((d) =>
+                !keySet || keySet.has(d.stampKey) ? { ...d, isNew: false } : d
+            );
+            const unseenCount =
+                milestones.filter((m) => m.isNew).length +
+                completedDepartments.filter((d) => d.isNew).length;
+            return { ...prev, unseenCount, milestones, completedDepartments };
+        });
+        void api.markPassportStampsSeen(stampKeys).catch(() => undefined);
+    }, []);
 
     const commitTrips = useCallback((next: TripEntry[]) => {
         tripsRef.current = next;
@@ -164,10 +221,12 @@ export default function App() {
                 );
             },
             onTripSynced: (tripId: string, updatedAt?: string) => {
-                if (!updatedAt) return;
-                commitTrips(
-                    tripsRef.current.map((t) => (t.id === tripId ? { ...t, updatedAt } : t))
-                );
+                if (updatedAt) {
+                    commitTrips(
+                        tripsRef.current.map((t) => (t.id === tripId ? { ...t, updatedAt } : t))
+                    );
+                }
+                refreshPassportRef.current();
             },
             onError: reportError,
             onPendingChange: setPendingChanges
@@ -206,7 +265,33 @@ export default function App() {
 
     const loadServerData = useCallback(async (): Promise<boolean> => {
         try {
-            const [me, apiTrips] = await Promise.all([api.fetchMe(), api.getTrips()]);
+            const [me, apiTrips, tagsList] = await Promise.all([
+                api.fetchMe(),
+                api.getTrips(),
+                api.getTravelTags().catch(() => [] as TravelTag[])
+            ]);
+            if (tagsList.length > 0) setTravelTags(tagsList);
+            try {
+                const rawRecent = localStorage.getItem(`passport_recent_companions_${me.id}`);
+                const parsedRecent = rawRecent ? (JSON.parse(rawRecent) as unknown) : [];
+                setRecentCompanions(
+                    Array.isArray(parsedRecent)
+                        ? parsedRecent.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+                        : []
+                );
+                const rawDismissed = localStorage.getItem(`passport_dismissed_companions_${me.id}`);
+                const parsedDismissed = rawDismissed ? (JSON.parse(rawDismissed) as unknown) : [];
+                setDismissedCompanions(
+                    Array.isArray(parsedDismissed)
+                        ? parsedDismissed
+                              .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+                              .map((v) => v.toLowerCase())
+                        : []
+                );
+            } catch {
+                setRecentCompanions([]);
+                setDismissedCompanions([]);
+            }
             const serverList = apiTrips.map((t) => api.apiTripToFront(t, ID_BY_CODE, me.id));
             sync.seed(serverList);
 
@@ -232,9 +317,11 @@ export default function App() {
                 setHomeMunicipalityId(serverHomeId);
             }
 
+            setUserId(me.id);
             setUserName(me.name || me.email);
             setOfflineDraftCount(0);
             needsInitialLoadRef.current = false;
+            void refreshPassportMilestones();
 
             // Encolar envío inmediato de todos los borradores recuperados de IndexedDB
             const recoveredCount = pendingUpsertIds.length + pendingDeleteIds.length + (pendingHome ? 1 : 0);
@@ -289,6 +376,8 @@ export default function App() {
             normalized = '/recuerdos';
         } else if (targetRoute === 'reportes' || targetRoute === '/reportes') {
             normalized = '/reportes';
+        } else if (targetRoute === 'perfil' || targetRoute === '/perfil') {
+            normalized = '/perfil';
         }
 
         setCurrentRoute(normalized);
@@ -309,8 +398,13 @@ export default function App() {
         }
         commitTrips([]);
         setHomeMunicipalityId(null);
+        setPassportData(null);
+        setPassportError(null);
+        setRecentCompanions([]);
+        setDismissedCompanions([]);
         setOfflineDraftCount(0);
         setInfoMessage(null);
+        setUserId(null);
         setUserName('');
     }, [sync, commitTrips]);
 
@@ -333,6 +427,7 @@ export default function App() {
             );
         }
 
+        setUserId(sessionUser.id);
         setUserName(sessionUser.name || sessionUser.email);
         needsInitialLoadRef.current = true;
         setPendingChanges(pendingUpsertIds.length + pendingDeleteIds.length + (homeDraft ? 1 : 0));
@@ -410,8 +505,9 @@ export default function App() {
     }, [phase]);
 
     const handleLogout = async (notice?: string) => {
-        const outgoingUserId = api.getSessionUser()?.id ?? null;
+        const outgoingUserId = api.getSessionUser()?.id ?? userId;
         authRef.current = false;
+        api.clearLegacyDisplayNameStorage(outgoingUserId);
         setPhase('anon');
         setAuthNotice(notice ?? null);
         navigateTo('/login', true);
@@ -424,8 +520,23 @@ export default function App() {
         resetLocalData(outgoingUserId);
     };
 
+    const handleAccountDeleted = () => {
+        const outgoingUserId = api.getSessionUser()?.id ?? userId;
+        authRef.current = false;
+        api.clearSession();
+        api.purgeLegacyStorage();
+        api.clearLegacyDisplayNameStorage(outgoingUserId);
+        resetLocalData(outgoingUserId);
+        setPhase('anon');
+        setAuthNotice('Tu cuenta y todos tus datos han sido eliminados de forma permanente.');
+        navigateTo('/login', true, true);
+    };
+
     const handleLoginSuccess = async (email: string) => {
-        setUserName(api.getSessionUser()?.name || email);
+        api.clearLegacyDisplayNameStorage();
+        const sessionUser = api.getSessionUser();
+        setUserId(sessionUser?.id ?? null);
+        setUserName(sessionUser?.name || email);
         try {
             await loadServerData();
         } catch {
@@ -436,6 +547,32 @@ export default function App() {
         setAuthNotice(null);
         navigateTo('/explorador', true);
     };
+
+    const handleUpdateUserName = useCallback(
+        async (nextName: string) => {
+            const cleaned = nextName.trim();
+            if (!cleaned) return;
+            setUserName(cleaned);
+            const activeUserId = api.getSessionUser()?.id ?? userId;
+            if (activeUserId) {
+                try {
+                    localStorage.setItem(api.getDisplayNameStorageKey(activeUserId), cleaned);
+                } catch {
+                    /* ignorar */
+                }
+            }
+            try {
+                const updated = await api.updateAccountDisplayName(cleaned);
+                setUserName(updated.name);
+            } catch (err) {
+                // Si está sin conexión mantenemos el nombre local aislado por userId; si es otro error lo informamos
+                if (!(err instanceof api.ApiError && err.isNetwork)) {
+                    reportError(err);
+                }
+            }
+        },
+        [userId, reportError]
+    );
 
     // El servidor dijo que la sesión ya no sirve
     useEffect(
@@ -553,18 +690,103 @@ export default function App() {
         }
     }, [currentRoute, municipalities, selectedDepartmentId, selectedMunicipalityId]);
 
+    const persistRecentCompanions = useCallback(
+        (nextRecent: string[], nextDismissed?: string[]) => {
+            const activeUserId = api.getSessionUser()?.id ?? userId;
+            if (!activeUserId) return;
+            try {
+                localStorage.setItem(
+                    `passport_recent_companions_${activeUserId}`,
+                    JSON.stringify(nextRecent)
+                );
+                if (nextDismissed) {
+                    localStorage.setItem(
+                        `passport_dismissed_companions_${activeUserId}`,
+                        JSON.stringify(nextDismissed)
+                    );
+                }
+            } catch {
+                /* ignorar */
+            }
+        },
+        [userId]
+    );
+
+    const handleDismissCompanionSuggestion = useCallback(
+        (name: string) => {
+            const key = name.trim().toLowerCase();
+            if (!key) return;
+            const nextDismissed = Array.from(new Set([...dismissedCompanions, key]));
+            const nextRecent = recentCompanions.filter((c) => c.trim().toLowerCase() !== key);
+            setDismissedCompanions(nextDismissed);
+            setRecentCompanions(nextRecent);
+            persistRecentCompanions(nextRecent, nextDismissed);
+        },
+        [dismissedCompanions, recentCompanions, persistRecentCompanions]
+    );
+
     // Cada cambio se refleja al instante en pantalla y se envía al servidor en segundo plano
     const handleSaveTrip = (savedTrip: TripEntry) => {
         const prev = tripsRef.current;
         const idx = prev.findIndex((t) => t.id === savedTrip.id);
+        const prevTrip = idx >= 0 ? prev[idx] : null;
         const next = idx >= 0 ? prev.map((t, i) => (i === idx ? savedTrip : t)) : [...prev, savedTrip];
         commitTrips(next);
         sync.schedule(savedTrip.id);
+
+        // Registrar en Recientes los compañeros usados o recién quitados de esta visita
+        const prevList = prevTrip?.companions || [];
+        const nextList = savedTrip.companions || [];
+        const touched = [...nextList, ...prevList]
+            .map((c) => c.trim())
+            .filter(Boolean);
+        if (touched.length > 0) {
+            const addedKeys = new Set(nextList.map((c) => c.trim().toLowerCase()));
+            const nextDismissed = dismissedCompanions.filter((k) => !addedKeys.has(k));
+            const seen = new Set<string>();
+            const mergedRecent: string[] = [];
+            for (const item of [...touched, ...recentCompanions]) {
+                const k = item.toLowerCase();
+                if (!seen.has(k) && !nextDismissed.includes(k)) {
+                    seen.add(k);
+                    mergedRecent.push(item);
+                }
+                if (mergedRecent.length >= 12) break;
+            }
+            setDismissedCompanions(nextDismissed);
+            setRecentCompanions(mergedRecent);
+            persistRecentCompanions(mergedRecent, nextDismissed);
+        }
     };
 
     const handleDeleteTrip = (_municipalityId: string, tripId: string) => {
-        commitTrips(tripsRef.current.filter((t) => t.id !== tripId));
-        void sync.remove(tripId);
+        const prev = tripsRef.current;
+        const deletedTrip = prev.find((t) => t.id === tripId);
+        const remaining = prev.filter((t) => t.id !== tripId);
+        commitTrips(remaining);
+
+        // Quitar de Recientes cualquier compañero que pertenecía solo a la visita eliminada
+        if (deletedTrip?.companions?.length) {
+            const remainingKeys = new Set(
+                remaining.flatMap((t) => (t.companions || []).map((c) => c.trim().toLowerCase()))
+            );
+            const removedOnlyKeys = new Set(
+                deletedTrip.companions
+                    .map((c) => c.trim().toLowerCase())
+                    .filter((k) => k && !remainingKeys.has(k))
+            );
+            if (removedOnlyKeys.size > 0) {
+                const nextRecent = recentCompanions.filter(
+                    (c) => !removedOnlyKeys.has(c.trim().toLowerCase())
+                );
+                setRecentCompanions(nextRecent);
+                persistRecentCompanions(nextRecent);
+            }
+        }
+
+        void sync.remove(tripId).then(() => {
+            window.setTimeout(() => refreshPassportRef.current(), 600);
+        });
     };
 
     const handleSetHomeMunicipality = (muniId: string | null) => {
@@ -616,6 +838,53 @@ export default function App() {
         (t) => t.municipalityId === selectedMunicipalityId
     );
 
+    const effectiveSavedCompanions = useMemo(() => {
+        const dismissedSet = new Set(dismissedCompanions);
+        const seen = new Set<string>();
+        const merged: string[] = [];
+
+        // 1) Recientes del usuario (incluye recién agregados o quitados para re-añadir con un clic)
+        for (const name of recentCompanions) {
+            const clean = name.trim();
+            const key = clean.toLowerCase();
+            if (clean && !dismissedSet.has(key) && !seen.has(key)) {
+                seen.add(key);
+                merged.push(clean);
+            }
+        }
+
+        // 2) Compañeros presentes en las visitas actuales del usuario (siempre sincronizado en vivo)
+        for (const t of trips) {
+            for (const name of t.companions || []) {
+                const clean = name.trim();
+                const key = clean.toLowerCase();
+                if (clean && !dismissedSet.has(key) && !seen.has(key)) {
+                    seen.add(key);
+                    merged.push(clean);
+                }
+            }
+        }
+        return merged;
+    }, [recentCompanions, dismissedCompanions, trips]);
+
+    const unseenStamps = useMemo(() => {
+        if (!passportData) return [] as Array<{ stampKey: string; title: string; stampCode: string }>;
+        const list: Array<{ stampKey: string; title: string; stampCode: string }> = [];
+        passportData.milestones.forEach((m) => {
+            if (m.isNew) list.push({ stampKey: m.stampKey, title: m.title, stampCode: m.stampCode });
+        });
+        passportData.completedDepartments.forEach((d) => {
+            if (d.isNew) {
+                list.push({
+                    stampKey: d.stampKey,
+                    title: `${d.departmentName} 100%`,
+                    stampCode: d.stampCode
+                });
+            }
+        });
+        return list;
+    }, [passportData]);
+
     return (
         <div
             id="app"
@@ -638,7 +907,9 @@ export default function App() {
                     }}
                     isAuthenticated={isAuthenticated}
                     onLogout={() => void handleLogout()}
+                    userId={userId}
                     userName={userName}
+                    onUpdateUserName={handleUpdateUserName}
                 />
             )}
 
@@ -709,10 +980,13 @@ export default function App() {
                     <CountryExplorer
                         departments={departments}
                         homeDepartmentId={homeDepartmentId}
+                        userId={userId}
                         userName={userName}
+                        onUpdateUserName={handleUpdateUserName}
                         onSelectDepartment={handleSelectDepartment}
                         onNavigateToRecuerdos={() => navigateTo('/recuerdos')}
                         onNavigateToReportes={() => navigateTo('/reportes')}
+                        onNavigateToPerfil={() => navigateTo('/perfil')}
                         onLogout={() => void handleLogout()}
                     />
                 )}
@@ -724,12 +998,15 @@ export default function App() {
                         municipalities={activeDepartmentMunicipalities}
                         trips={trips}
                         homeMunicipalityId={homeMunicipalityId}
+                        userId={userId}
                         userName={userName}
+                        onUpdateUserName={handleUpdateUserName}
                         onBackToCountry={() => navigateTo('/explorador')}
                         onSelectMunicipality={handleSelectMunicipality}
                         onSelectDepartment={handleSelectDepartment}
                         onNavigateToRecuerdos={() => navigateTo('/recuerdos')}
                         onNavigateToReportes={() => navigateTo('/reportes')}
+                        onNavigateToPerfil={() => navigateTo('/perfil')}
                         onLogout={() => void handleLogout()}
                     />
                 )}
@@ -739,6 +1016,9 @@ export default function App() {
                         municipality={activeMunicipality}
                         trips={activeMunicipalityTrips}
                         homeMunicipalityId={homeMunicipalityId}
+                        availableTags={travelTags}
+                        savedCompanions={effectiveSavedCompanions}
+                        onDismissCompanionSuggestion={handleDismissCompanionSuggestion}
                         onSetHomeMunicipality={handleSetHomeMunicipality}
                         onBack={() => navigateTo(`/departamento/${selectedDepartmentId}`)}
                         onSaveTrip={handleSaveTrip}
@@ -760,6 +1040,14 @@ export default function App() {
                     />
                 )}
 
+                {isAuthenticated && (currentRoute === '/perfil' || currentRoute === 'perfil') && (
+                    <ProfilePassportPage
+                        onNavigateToReports={() => navigateTo('/reportes')}
+                        onNavigateToExplorer={() => navigateTo('/explorador')}
+                        onAccountDeleted={handleAccountDeleted}
+                    />
+                )}
+
                 {isAuthenticated && (currentRoute === '/reportes' || currentRoute === 'reportes') && (
                     <TravelReports
                         departments={departments}
@@ -767,6 +1055,11 @@ export default function App() {
                         trips={trips}
                         homeMunicipalityId={homeMunicipalityId}
                         userName={userName}
+                        passportData={passportData}
+                        passportLoading={passportLoading}
+                        passportError={passportError}
+                        onRefreshPassport={() => void refreshPassportMilestones()}
+                        onMarkPassportSeen={handleMarkPassportSeen}
                         onNavigateToMunicipality={handleSelectMunicipality}
                         onNavigateToDepartment={handleSelectDepartment}
                         onNavigateToMap={() => navigateTo('/explorador')}
@@ -785,6 +1078,64 @@ export default function App() {
                     onDismissInfo={() => setInfoMessage(null)}
                 />
             )}
+
+            {/* Toast estilo sello recién desbloqueado (sincronizado entre dispositivos vía SeenAt) */}
+            {isAuthenticated && unseenStamps.length > 0 && (
+                <div
+                    id="new-passport-stamp-toast"
+                    role="status"
+                    aria-live="polite"
+                    className="fixed bottom-20 md:bottom-6 left-4 right-4 sm:right-auto sm:max-w-md z-[175]"
+                >
+                    <div
+                        className="rounded-2xl p-3.5 shadow-2xl border-2 border-dashed flex items-center gap-3.5 bg-[var(--passport-paper-card)]"
+                        style={{ borderColor: 'var(--color-accent)' }}
+                    >
+                        <div
+                            className="w-11 h-11 rounded-full border-2 border-dashed flex items-center justify-center flex-shrink-0 -rotate-6"
+                            style={{
+                                borderColor: 'var(--color-accent)',
+                                backgroundColor: 'var(--color-accent-light)',
+                                color: 'var(--color-accent-text)'
+                            }}
+                        >
+                            <Award className="w-5 h-5" aria-hidden="true" />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                            <p className="font-mono-data text-[10px] uppercase tracking-[0.12em] text-accent-readable font-semibold">
+                                {unseenStamps[0].stampCode}
+                                {unseenStamps.length > 1 ? ` · +${unseenStamps.length - 1} más` : ''}
+                            </p>
+                            <p className="font-display text-sm sm:text-base font-medium text-[var(--text-primary)] leading-snug">
+                                ¡Nuevo sello en tu pasaporte: {unseenStamps[0].title}!
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    handleMarkPassportSeen(unseenStamps.map((s) => s.stampKey));
+                                    navigateTo('/reportes');
+                                }}
+                                className="mt-1 text-xs font-semibold text-accent-readable hover:underline cursor-pointer"
+                            >
+                                Ver en Reportes →
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => handleMarkPassportSeen(unseenStamps.map((s) => s.stampKey))}
+                            aria-label="Cerrar notificación de sello"
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer self-start"
+                        >
+                            <X className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Indicador global discreto de Bloq Mayús en todos los campos de texto */}
+            <CapsLockIndicator offsetForMobileNav={isAuthenticated} />
 
             {/* Selector flotante de apariencia (Modo oscuro y acentos pastel) */}
             <ThemeFloatingMenu offsetForMobileNav={isAuthenticated} />

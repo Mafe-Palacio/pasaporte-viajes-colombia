@@ -63,6 +63,7 @@ public class TripWriteRequest
     public DateOnly? EndDate { get; set; }
     [MaxLength(100)] public string? Label { get; set; }
     [Range(1, 5)] public int Rating { get; set; } = 5;
+    public int? TravelersCount { get; set; }
     [MaxLength(150)] public string? Accommodation { get; set; }
     public string? Summary { get; set; }
     public string? FoodReview { get; set; }
@@ -77,6 +78,8 @@ public class TripWriteRequest
     [MaxLength(1000)] public string? ClimateNotes { get; set; }
     [Range(-99.9, 99.9)] public decimal? WeatherAvgTempC { get; set; }
     [MaxLength(50)] public string? WeatherCondition { get; set; }
+    public List<int>? TagIds { get; set; }
+    public List<string>? Companions { get; set; }
 }
 
 public class ExpenseWriteRequest
@@ -84,7 +87,8 @@ public class ExpenseWriteRequest
     /// <summary>Opcional: Id generado por el front (GUID).</summary>
     public Guid? Id { get; set; }
     [Required, MaxLength(50)] public string Category { get; set; } = "Comida";
-    [Range(0, 1_000_000_000)] public decimal AmountCop { get; set; }
+    [Range(0.01, 1_000_000_000, ErrorMessage = "El monto del gasto debe ser mayor a 0.")]
+    public decimal AmountCop { get; set; }
     public DateOnly? Date { get; set; }
     [MaxLength(500)] public string? Notes { get; set; }
 }
@@ -106,6 +110,8 @@ public record ExpenseDto(Guid Id, Guid TripEntryId, string Category, decimal Amo
 
 public record PhotoDto(Guid Id, Guid TripEntryId, string Url, string? Title, string? Caption, DateTime UploadedAt);
 
+public record TravelTagDto(int Id, string Code, string Name, string Icon);
+
 public class TripDto
 {
     public Guid Id { get; set; }
@@ -117,6 +123,7 @@ public class TripDto
     public DateOnly? EndDate { get; set; }
     public string Label { get; set; } = string.Empty;
     public int Rating { get; set; }
+    public int TravelersCount { get; set; } = 1;
     public string? Accommodation { get; set; }
     public string? Summary { get; set; }
     public string? FoodReview { get; set; }
@@ -132,6 +139,8 @@ public class TripDto
     public decimal? WeatherAvgTempC { get; set; }
     public string? WeatherCondition { get; set; }
     public DateTime UpdatedAt { get; set; }
+    public List<string> Companions { get; set; } = new();
+    public List<TravelTagDto> Tags { get; set; } = new();
     public decimal TotalSpentCop { get; set; }
     public List<ExpenseDto> Expenses { get; set; } = new();
     public List<PhotoDto> Photos { get; set; } = new();
@@ -148,6 +157,7 @@ public class TripDto
         EndDate = t.EndDate,
         Label = t.Label,
         Rating = t.Rating,
+        TravelersCount = t.TravelersCount,
         Accommodation = t.Accommodation,
         Summary = t.Summary,
         FoodReview = t.FoodReview,
@@ -162,6 +172,11 @@ public class TripDto
         WeatherAvgTempC = t.WeatherAvgTempC,
         WeatherCondition = t.WeatherCondition,
         UpdatedAt = t.UpdatedAt,
+        Companions = t.Companions,
+        Tags = t.TripTags
+            .OrderBy(tt => tt.TravelTag.DisplayOrder)
+            .Select(tt => new TravelTagDto(tt.TravelTag.Id, tt.TravelTag.Code, tt.TravelTag.Name, tt.TravelTag.Icon))
+            .ToList(),
         TotalSpentCop = t.Expenses.Sum(e => (decimal?)e.AmountCop) ?? 0m,
         Expenses = t.Expenses
             .OrderBy(e => e.Date)
@@ -218,3 +233,88 @@ public record PagedResult<T>(
     int PageSize,
     int TotalCount,
     int TotalPages);
+
+// ───────────── Passport Milestones & Stamps (P-04) ─────────────
+
+public record PassportMilestoneItemDto(
+    int Id,
+    string Code,
+    string Category,
+    string Title,
+    string Subtitle,
+    string StampCode,
+    string StampKey,
+    int Current,
+    int Target,
+    int ProgressPercent,
+    bool Unlocked,
+    DateTime? UnlockedAt,
+    bool IsNew);
+
+public record DepartmentCompleteStampDto(
+    string StampKey,
+    string DepartmentId,
+    string DepartmentCode,
+    string DepartmentName,
+    string StampCode,
+    int TotalMunicipalities,
+    DateTime UnlockedAt,
+    bool IsNew);
+
+public record PassportMilestonesResponse(
+    int UnlockedCount,
+    int TotalCount,
+    int UnseenCount,
+    List<PassportMilestoneItemDto> Milestones,
+    List<DepartmentCompleteStampDto> CompletedDepartments);
+
+public class MarkStampsSeenRequest
+{
+    public List<string>? StampKeys { get; set; }
+}
+
+// ───────────── Account / Mi Pasaporte (P-10 / Ley 1581) ─────────────
+
+public record RecentPassportStampDto(
+    string StampKey,
+    string StampCode,
+    string Title,
+    string Subtitle,
+    string Kind, // "milestone" | "department" | "municipality"
+    DateTime UnlockedAt);
+
+public record AccountProfileDto(
+    Guid Id,
+    string FullName,
+    string Email,
+    DateTime CreatedAt,
+    string? HomeMunicipalityId,
+    string? HomeMunicipalityName,
+    string? HomeDepartmentName,
+    int VisitedMunicipalitiesCount,
+    int TotalMunicipalities,
+    int VisitedDepartmentsCount,
+    int TotalDepartments,
+    int TotalTripsCount,
+    int TotalPhotosCount,
+    int UnlockedStampsCount,
+    List<RecentPassportStampDto> RecentStamps);
+
+public class UpdateAccountProfileRequest
+{
+    [Required, MinLength(1, ErrorMessage = "El nombre no puede estar vacío."), MaxLength(100)]
+    public string FullName { get; set; } = string.Empty;
+}
+
+public class ChangePasswordRequest
+{
+    [Required] public string CurrentPassword { get; set; } = string.Empty;
+    [Required, MinLength(8, ErrorMessage = "La nueva contraseña debe tener al menos 8 caracteres."), MaxLength(100)]
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+public class DeleteAccountRequest
+{
+    [Required] public string CurrentPassword { get; set; } = string.Empty;
+    [Required] public string ConfirmationText { get; set; } = string.Empty;
+}

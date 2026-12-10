@@ -9,10 +9,15 @@ import {
   LayoutGrid,
   Pencil,
   Check,
-  Download
+  Download,
+  BookUser
 } from 'lucide-react';
 import { BrandMark } from './summaryIcons';
 import { usePwaInstall } from '../hooks/usePwaInstall';
+import {
+  clearLegacyDisplayNameStorage,
+  getDisplayNameStorageKey
+} from '../services/api';
 
 interface VisitStats {
   visitedCount: number;
@@ -38,7 +43,7 @@ export function syncPassportVisitStats(visitedCount: number, totalCount: number)
 }
 
 export interface PassportDesktopHeaderProps {
-  activeTab: 'explorador' | 'recuerdos' | 'reportes' | 'other';
+  activeTab: 'explorador' | 'recuerdos' | 'reportes' | 'perfil' | 'other';
   sectionTitle?: string;
   eyebrowLabel?: string;
   visitedCount: number;
@@ -50,13 +55,28 @@ export interface PassportDesktopHeaderProps {
   onSelectExplorador: () => void;
   onSelectRecuerdos?: () => void;
   onSelectReportes?: () => void;
+  onSelectPerfil?: () => void;
   onLogout?: () => void;
   viewMode?: 'map' | 'grid';
   onViewModeChange?: (mode: 'map' | 'grid') => void;
+  userId?: string | null;
   userName?: string;
+  onUpdateUserName?: (nextName: string) => void | Promise<void>;
 }
 
-const TRAVELER_SUBTITLE_STORAGE_KEY = 'pasaporte_family_subtitle_v1';
+function resolveUserSubtitle(userId?: string | null, userName?: string): string {
+  const fromAuth = userName?.trim() || '';
+  if (typeof window === 'undefined') return fromAuth;
+  clearLegacyDisplayNameStorage();
+  if (fromAuth) return fromAuth;
+  if (!userId) return '';
+  try {
+    const saved = localStorage.getItem(getDisplayNameStorageKey(userId));
+    return saved && saved.trim().length > 0 ? saved.trim() : '';
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Cabecera unificada (Desktop + Móvil) y barra de navegación inferior móvil
@@ -75,28 +95,33 @@ export const PassportDesktopHeader: React.FC<PassportDesktopHeaderProps> = ({
   onSelectExplorador,
   onSelectRecuerdos,
   onSelectReportes,
+  onSelectPerfil,
   onLogout,
   viewMode,
   onViewModeChange,
-  userName
+  userId,
+  userName,
+  onUpdateUserName
 }) => {
   const TitleTag = activeTab === 'explorador' ? 'h1' : 'p';
   const showViewToggle = Boolean(viewMode && onViewModeChange);
   const { canInstall, isPrompting, promptInstall } = usePwaInstall();
 
-  const defaultSubtitle = userName?.trim() || 'Familia viajera';
-  const [travelerSubtitle, setTravelerSubtitle] = useState<string>(() => {
-    if (typeof window === 'undefined') return defaultSubtitle;
-    try {
-      const saved = localStorage.getItem(TRAVELER_SUBTITLE_STORAGE_KEY);
-      return saved && saved.trim().length > 0 ? saved.trim() : defaultSubtitle;
-    } catch {
-      return defaultSubtitle;
-    }
-  });
+  const defaultSubtitle = userName?.trim() || '';
+  const [travelerSubtitle, setTravelerSubtitle] = useState<string>(() =>
+    resolveUserSubtitle(userId, userName)
+  );
   const [isEditingSubtitle, setIsEditingSubtitle] = useState(false);
   const [draftSubtitle, setDraftSubtitle] = useState(travelerSubtitle);
   const subtitleInputRef = useRef<HTMLInputElement>(null);
+
+  // Sincroniza automáticamente el subtítulo al cambiar de usuario o actualizar el nombre de la cuenta
+  useEffect(() => {
+    const nextSubtitle = resolveUserSubtitle(userId, userName);
+    setTravelerSubtitle(nextSubtitle);
+    setDraftSubtitle(nextSubtitle);
+    setIsEditingSubtitle(false);
+  }, [userId, userName]);
 
   useEffect(() => {
     if (isEditingSubtitle) {
@@ -107,13 +132,23 @@ export const PassportDesktopHeader: React.FC<PassportDesktopHeaderProps> = ({
 
   const commitSubtitle = () => {
     const cleaned = draftSubtitle.trim() || defaultSubtitle;
+    setIsEditingSubtitle(false);
+    if (!cleaned) {
+      setDraftSubtitle(travelerSubtitle);
+      return;
+    }
     setTravelerSubtitle(cleaned);
     setDraftSubtitle(cleaned);
-    setIsEditingSubtitle(false);
-    try {
-      localStorage.setItem(TRAVELER_SUBTITLE_STORAGE_KEY, cleaned);
-    } catch {
-      /* ignorar si storage no está disponible */
+    clearLegacyDisplayNameStorage();
+    if (userId) {
+      try {
+        localStorage.setItem(getDisplayNameStorageKey(userId), cleaned);
+      } catch {
+        /* ignorar si storage no está disponible */
+      }
+    }
+    if (cleaned !== defaultSubtitle && onUpdateUserName) {
+      void onUpdateUserName(cleaned);
     }
   };
 
@@ -144,6 +179,17 @@ export const PassportDesktopHeader: React.FC<PassportDesktopHeaderProps> = ({
             icon: BarChart3,
             onClick: onSelectReportes,
             buttonId: activeTab === 'explorador' ? 'country-nav-reportes-btn' : 'nav-reports-btn'
+          }
+        ]
+      : []),
+    ...(onSelectPerfil
+      ? [
+          {
+            id: 'perfil' as const,
+            label: 'Mi Pasaporte',
+            icon: BookUser,
+            onClick: onSelectPerfil,
+            buttonId: activeTab === 'explorador' ? 'country-nav-perfil-btn' : 'nav-passport-btn'
           }
         ]
       : [])
@@ -386,7 +432,11 @@ export const PassportDesktopHeader: React.FC<PassportDesktopHeaderProps> = ({
         aria-label="Navegación principal móvil"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--bg-surface)]/95 backdrop-blur-md border-t border-[var(--border-subtle)] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
-        <div className="grid grid-cols-3 gap-1 max-w-md mx-auto">
+        <div
+          className={`grid ${
+            navItems.length >= 4 ? 'grid-cols-4' : 'grid-cols-3'
+          } gap-1 max-w-md mx-auto`}
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -418,7 +468,9 @@ interface AppNavbarProps {
   onNavigate: (route: string) => void;
   isAuthenticated: boolean;
   onLogout: () => void;
+  userId?: string | null;
   userName?: string;
+  onUpdateUserName?: (nextName: string) => void | Promise<void>;
 }
 
 export const AppNavbar: React.FC<AppNavbarProps> = ({
@@ -426,7 +478,9 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   onNavigate,
   isAuthenticated,
   onLogout,
-  userName
+  userId,
+  userName,
+  onUpdateUserName
 }) => {
   const [visitStats, setVisitStats] = useState<VisitStats>(() => cachedVisitStats);
 
@@ -451,18 +505,23 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 
   const isRecuerdosActive = currentRoute === 'recuerdos' || currentRoute === '/recuerdos';
   const isReportesActive = currentRoute === 'reportes' || currentRoute === '/reportes';
+  const isPerfilActive = currentRoute === 'perfil' || currentRoute === '/perfil';
 
-  const activeTab: 'explorador' | 'recuerdos' | 'reportes' | 'other' = isRecuerdosActive
+  const activeTab: 'explorador' | 'recuerdos' | 'reportes' | 'perfil' | 'other' = isRecuerdosActive
     ? 'recuerdos'
     : isReportesActive
       ? 'reportes'
-      : 'other';
+      : isPerfilActive
+        ? 'perfil'
+        : 'other';
 
   const sectionTitle = isRecuerdosActive
     ? 'Muro de Recuerdos'
     : isReportesActive
       ? 'Reportes y Métricas'
-      : 'Bitácora Municipal';
+      : isPerfilActive
+        ? 'Mi Pasaporte'
+        : 'Bitácora Municipal';
 
   return (
     <PassportDesktopHeader
@@ -473,8 +532,11 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       onSelectExplorador={() => onNavigate('explorador')}
       onSelectRecuerdos={() => onNavigate('/recuerdos')}
       onSelectReportes={() => onNavigate('/reportes')}
+      onSelectPerfil={() => onNavigate('/perfil')}
       onLogout={onLogout}
+      userId={userId}
       userName={userName}
+      onUpdateUserName={onUpdateUserName}
     />
   );
 };

@@ -69,6 +69,44 @@ public class S3PhotoStorage : IPhotoStorage
             Expires = DateTime.UtcNow.AddMinutes(_o.UrlExpiryMinutes)
         });
 
-    public async Task DeleteAsync(string key, CancellationToken ct = default) =>
-        await _s3.DeleteObjectAsync(_o.Bucket, key, ct);
+    public async Task<(Stream Content, string ContentType)?> OpenReadAsync(string key, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        try
+        {
+            using var response = await _s3.GetObjectAsync(_o.Bucket, key, ct);
+            var ms = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(ms, ct);
+            ms.Position = 0;
+
+            var contentType = response.Headers.ContentType;
+            if (string.IsNullOrWhiteSpace(contentType) ||
+                !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                contentType = LocalPhotoStorage.InferContentType(key);
+            }
+            return (ms, contentType);
+        }
+        catch (AmazonS3Exception ex) when (
+            ex.StatusCode == System.Net.HttpStatusCode.NotFound ||
+            string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+    }
+
+    public async Task DeleteAsync(string key, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return;
+        try
+        {
+            await _s3.DeleteObjectAsync(_o.Bucket, key, ct);
+        }
+        catch (AmazonS3Exception ex) when (
+            ex.StatusCode == System.Net.HttpStatusCode.NotFound ||
+            string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.OrdinalIgnoreCase))
+        {
+            // La llave ya no existe en el bucket: eliminación idempotente.
+        }
+    }
 }

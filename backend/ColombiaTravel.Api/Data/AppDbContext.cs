@@ -14,6 +14,10 @@ public class AppDbContext : DbContext
     public DbSet<TripEntry> TripEntries => Set<TripEntry>();
     public DbSet<ExpenseLog> Expenses => Set<ExpenseLog>();
     public DbSet<TripPhoto> TripPhotos => Set<TripPhoto>();
+    public DbSet<PassportMilestone> PassportMilestones => Set<PassportMilestone>();
+    public DbSet<UserPassportStamp> UserPassportStamps => Set<UserPassportStamp>();
+    public DbSet<TravelTag> TravelTags => Set<TravelTag>();
+    public DbSet<TripEntryTag> TripEntryTags => Set<TripEntryTag>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -51,10 +55,15 @@ public class AppDbContext : DbContext
             e.HasIndex(t => new { t.UserId, t.MunicipalityId });
             e.HasIndex(t => t.TripDate);
             e.Property(t => t.EndDate).HasColumnType("date");
+            e.Property(t => t.TravelersCount).HasDefaultValue(1).IsRequired();
             e.Property(t => t.Accommodation).HasMaxLength(150);
             e.Property(t => t.WeatherAvgTempC).HasPrecision(4, 1);
             e.Property(t => t.WeatherCondition).HasMaxLength(50);
             e.Property(t => t.UpdatedAt).IsRequired();
+            e.Property(t => t.Companions)
+             .HasColumnType("text[]")
+             .HasDefaultValueSql("'{}'::text[]")
+             .IsRequired();
 
             // Restrict: no se debe poder borrar un municipio del catálogo con viajes
             e.HasOne(t => t.Municipality)
@@ -85,6 +94,64 @@ public class AppDbContext : DbContext
             e.HasOne(p => p.TripEntry)
              .WithMany(t => t.Photos)
              .HasForeignKey(p => p.TripEntryId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PassportMilestone>(e =>
+        {
+            e.HasIndex(m => m.Code).IsUnique();
+            e.Property(m => m.Code).HasMaxLength(60).IsRequired();
+            e.Property(m => m.Category).HasMaxLength(30).IsRequired();
+            e.Property(m => m.Title).HasMaxLength(100).IsRequired();
+            e.Property(m => m.Subtitle).HasMaxLength(200).IsRequired();
+            e.Property(m => m.StampCode).HasMaxLength(40).IsRequired();
+            e.Property(m => m.RuleType).HasMaxLength(40).IsRequired();
+            e.Property(m => m.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<UserPassportStamp>(e =>
+        {
+            e.HasIndex(s => new { s.UserId, s.StampKey }).IsUnique();
+            e.HasIndex(s => new { s.UserId, s.SeenAt });
+            e.Property(s => s.StampKey).HasMaxLength(80).IsRequired();
+
+            e.HasOne(s => s.User)
+             .WithMany()
+             .HasForeignKey(s => s.UserId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(s => s.Milestone)
+             .WithMany()
+             .HasForeignKey(s => s.MilestoneId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(s => s.Department)
+             .WithMany()
+             .HasForeignKey(s => s.DepartmentId)
+             .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TravelTag>(e =>
+        {
+            e.HasIndex(t => t.Code).IsUnique();
+            e.Property(t => t.Code).HasMaxLength(40).IsRequired();
+            e.Property(t => t.Name).HasMaxLength(60).IsRequired();
+            e.Property(t => t.Icon).HasMaxLength(40).IsRequired();
+            e.Property(t => t.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<TripEntryTag>(e =>
+        {
+            e.HasKey(tt => new { tt.TripEntryId, tt.TravelTagId });
+
+            e.HasOne(tt => tt.TripEntry)
+             .WithMany(t => t.TripTags)
+             .HasForeignKey(tt => tt.TripEntryId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(tt => tt.TravelTag)
+             .WithMany(tag => tag.TripTags)
+             .HasForeignKey(tt => tt.TravelTagId)
              .OnDelete(DeleteBehavior.Cascade);
         });
     }

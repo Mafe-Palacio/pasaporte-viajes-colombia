@@ -101,6 +101,9 @@ public class TripEntry
     [Range(1, 5)]
     public int Rating { get; set; } = 5;
 
+    [Range(1, 99)]
+    public int TravelersCount { get; set; } = 1;
+
     [MaxLength(150)]
     public string? Accommodation { get; set; }
 
@@ -131,6 +134,10 @@ public class TripEntry
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    // Compañeros de viaje (columna nativa text[] en PostgreSQL)
+    public List<string> Companions { get; set; } = new();
+
+    public ICollection<TripEntryTag> TripTags { get; set; } = new List<TripEntryTag>();
     public ICollection<ExpenseLog> Expenses { get; set; } = new List<ExpenseLog>();
     public ICollection<TripPhoto> Photos { get; set; } = new List<TripPhoto>();
 }
@@ -177,4 +184,96 @@ public class TripPhoto
     public string? Caption { get; set; }
 
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class PassportMilestone
+{
+    [Key]
+    public int Id { get; set; }
+
+    [Required, MaxLength(60)]
+    public string Code { get; set; } = string.Empty;
+
+    [Required, MaxLength(30)]
+    public string Category { get; set; } = string.Empty; // Municipalities | Departments | DepartmentComplete | ThermalFloors
+
+    [Required, MaxLength(100)]
+    public string Title { get; set; } = string.Empty;
+
+    [Required, MaxLength(200)]
+    public string Subtitle { get; set; } = string.Empty;
+
+    [Required, MaxLength(40)]
+    public string StampCode { get; set; } = string.Empty;
+
+    [Required, MaxLength(40)]
+    public string RuleType { get; set; } = string.Empty; // UniqueMunicipalitiesCount | UniqueDepartmentsCount | CompletedDepartmentsCount | DistinctThermalFloorsCount
+
+    public int TargetValue { get; set; }
+
+    public int DisplayOrder { get; set; }
+
+    public bool IsActive { get; set; } = true;
+}
+
+public class UserPassportStamp
+{
+    [Key]
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid UserId { get; set; }
+
+    [ForeignKey(nameof(UserId))]
+    public ApplicationUser User { get; set; } = null!;
+
+    public int? MilestoneId { get; set; }
+
+    [ForeignKey(nameof(MilestoneId))]
+    public PassportMilestone? Milestone { get; set; }
+
+    public string? DepartmentId { get; set; }
+
+    [ForeignKey(nameof(DepartmentId))]
+    public Department? Department { get; set; }
+
+    [Required, MaxLength(80)]
+    public string StampKey { get; set; } = string.Empty;
+
+    public DateTime UnlockedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime? SeenAt { get; set; }
+}
+
+public class TravelTag
+{
+    [Key]
+    public int Id { get; set; }
+
+    [Required, MaxLength(40)]
+    public string Code { get; set; } = string.Empty;
+
+    [Required, MaxLength(60)]
+    public string Name { get; set; } = string.Empty;
+
+    [Required, MaxLength(40)]
+    public string Icon { get; set; } = "Tag";
+
+    public int DisplayOrder { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    public ICollection<TripEntryTag> TripTags { get; set; } = new List<TripEntryTag>();
+}
+
+public class TripEntryTag
+{
+    public Guid TripEntryId { get; set; }
+
+    [ForeignKey(nameof(TripEntryId))]
+    public TripEntry TripEntry { get; set; } = null!;
+
+    public int TravelTagId { get; set; }
+
+    [ForeignKey(nameof(TravelTagId))]
+    public TravelTag TravelTag { get; set; } = null!;
 }

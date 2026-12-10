@@ -1,0 +1,12 @@
+[
+  { "code": "naturaleza", "name": "Naturaleza", "icon": "Trees", "displayOrder": 10, "isActive": true },
+  { "code": "patrimonio", "name": "Patrimonio", "icon": "Landmark", "displayOrder": 20, "isActive": true },
+  { "code": "gastronomico", "name": "Gastronómico", "icon": "Utensils", "displayOrder": 30, "isActive": true },
+  { "code": "puebliar", "name": "Puebliar", "icon": "Compass", "displayOrder": 40, "isActive": true },
+  { "code": "aventura", "name": "Aventura", "icon": "Mountain", "displayOrder": 50, "isActive": true },
+  { "code": "descanso", "name": "Descanso", "icon": "Coffee", "displayOrder": 60, "isActive": true },
+  { "code": "cultural", "name": "Cultural", "icon": "Sparkles", "displayOrder": 70, "isActive": true },
+  { "code": "familiar", "name": "Familiar", "icon": "Users", "displayOrder": 80, "isActive": true },
+  { "code": "romantico", "name": "Romántico", "icon": "Heart", "displayOrder": 90, "isActive": true },
+  { "code": "fotografia", "name": "Fotografía", "icon": "Camera", "displayOrder": 100, "isActive": true }
+]

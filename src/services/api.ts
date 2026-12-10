@@ -4,7 +4,14 @@
  * - Detecta cuándo el servidor no responde y lo avisa a la app (onConnectionChange).
  * - NO guarda datos de viajes en el navegador: todo vive en el servidor.
  */
-import type { ExpenseLog, TripEntry, TripPhoto } from '../types';
+import type {
+    AccountProfile,
+    ExpenseLog,
+    PassportMilestonesData,
+    TravelTag,
+    TripEntry,
+    TripPhoto
+} from '../types';
 
 // ───────────────────────── Configuración ─────────────────────────
 
@@ -80,7 +87,26 @@ function writeSession(next: Session | null) {
 
 export const hasSession = () => session !== null;
 export const getSessionUser = () => session?.user ?? null;
-export const clearSession = () => writeSession(null);
+export const clearSession = () => {
+    const outgoingId = session?.user?.id ?? null;
+    writeSession(null);
+    clearLegacyDisplayNameStorage(outgoingId);
+};
+
+export const LEGACY_DISPLAY_NAME_STORAGE_KEY = 'pasaporte_family_subtitle_v1';
+export const getDisplayNameStorageKey = (userId: string) => `passport_display_name_${userId}`;
+
+/** Limpia la clave global vieja sin userId y opcionalmente la caché local de un usuario saliente. */
+export function clearLegacyDisplayNameStorage(userIdToClear?: string | null) {
+    try {
+        localStorage.removeItem(LEGACY_DISPLAY_NAME_STORAGE_KEY);
+        if (userIdToClear) {
+            localStorage.removeItem(getDisplayNameStorageKey(userIdToClear));
+        }
+    } catch {
+        /* ignorar */
+    }
+}
 
 /** Borra lo que dejó la versión anterior (login falso y datos en localStorage). */
 export function purgeLegacyStorage() {
@@ -91,7 +117,8 @@ export function purgeLegacyStorage() {
         'pasaporte_municipalities',
         'pasaporte_trips',
         'pasaporte_home_municipality_id',
-        'pasaporte_visited_cleared_v6_divipola'
+        'pasaporte_visited_cleared_v6_divipola',
+        LEGACY_DISPLAY_NAME_STORAGE_KEY
     ];
     try {
         legacy.forEach((k) => localStorage.removeItem(k));
@@ -156,7 +183,7 @@ async function rawFetch(path: string, init: RequestInit, auth: boolean): Promise
     return res;
 }
 
-async function readError(res: Response): Promise<string> {
+export async function readError(res: Response): Promise<string> {
     try {
         const data = await res.clone().json();
         if (typeof data?.message === 'string') return data.message;
@@ -251,6 +278,7 @@ function applyAuth(a: AuthResponseDto) {
 }
 
 export async function login(email: string, password: string): Promise<SessionUser> {
+    clearLegacyDisplayNameStorage();
     const a = await request<AuthResponseDto>('/auth/login', {
         method: 'POST',
         body: { email, password },
@@ -261,6 +289,7 @@ export async function login(email: string, password: string): Promise<SessionUse
 }
 
 export async function register(name: string, email: string, password: string): Promise<SessionUser> {
+    clearLegacyDisplayNameStorage();
     const a = await request<AuthResponseDto>('/auth/register', {
         method: 'POST',
         body: { name, email, password },
@@ -326,6 +355,7 @@ export interface ApiTrip {
     endDate?: string | null;
     label: string;
     rating: number;
+    travelersCount?: number;
     accommodation?: string | null;
     summary?: string | null;
     foodReview?: string | null;
@@ -340,6 +370,8 @@ export interface ApiTrip {
     weatherAvgTempC?: number | null;
     weatherCondition?: string | null;
     updatedAt?: string;
+    companions?: string[];
+    tags?: TravelTag[];
     expenses: ApiExpense[];
     photos: ApiPhoto[];
 }
@@ -351,6 +383,7 @@ export interface TripWrite {
     endDate?: string | null;
     label: string;
     rating: number;
+    travelersCount: number;
     accommodation?: string | null;
     summary: string;
     foodReview: string;
@@ -364,6 +397,8 @@ export interface TripWrite {
     climateNotes: string | null;
     weatherAvgTempC: number | null;
     weatherCondition: string | null;
+    tagIds: number[];
+    companions: string[];
 }
 
 export interface ApiHistoricalWeather {
@@ -395,6 +430,8 @@ export interface ExpenseWrite {
 }
 
 export const getTrips = () => request<ApiTrip[]>('/trips');
+export const getTravelTags = () => request<TravelTag[]>('/trips/tags');
+export const getSavedCompanions = () => request<string[]>('/trips/companions');
 export const createTrip = (body: TripWrite) => request<ApiTrip>('/trips', { method: 'POST', body });
 export const updateTrip = (id: string, body: TripWrite) =>
     request<ApiTrip>(`/trips/${id}`, { method: 'PUT', body });
@@ -426,6 +463,19 @@ export function updatePhoto(tripId: string, photoId: string, title?: string | nu
 export const deletePhoto = (tripId: string, photoId: string) =>
     request<void>(`/trips/${tripId}/photos/${photoId}`, { method: 'DELETE' });
 
+/** Descarga una foto del usuario autenticado vía proxy backend (evita bloqueos CORS de S3 en Canvas/PDF). */
+export async function fetchTripPhotoBlob(tripId: string, photoId: string): Promise<Blob> {
+    const path = `/trips/${tripId}/photos/${photoId}/content`;
+    let res = await rawFetch(path, { method: 'GET' }, true);
+    if (res.status === 401 && session && (await tryRefresh())) {
+        res = await rawFetch(path, { method: 'GET' }, true);
+    }
+    if (!res.ok) {
+        throw new ApiError(res.status, 'No se pudo descargar el contenido de la fotografía.');
+    }
+    return await res.blob();
+}
+
 export const setHome = (municipalityCode: string) =>
     request<void>(`/geo/home/${municipalityCode}`, { method: 'PUT' });
 export const clearHome = () => request<void>('/geo/home', { method: 'DELETE' });
@@ -434,6 +484,77 @@ export const getHistoricalWeather = (municipalityCode: string, isoDate: string) 
     const params = new URLSearchParams({ municipalityId: municipalityCode, date: isoDate });
     return request<ApiHistoricalWeatherResponse>(`/weather/historical?${params.toString()}`);
 };
+
+export const getPassportMilestones = () =>
+    request<PassportMilestonesData>('/passport/milestones');
+
+export const markPassportStampsSeen = (stampKeys?: string[]) =>
+    request<void>('/passport/milestones/mark-seen', {
+        method: 'POST',
+        body: { stampKeys: stampKeys && stampKeys.length > 0 ? stampKeys : null }
+    });
+
+// ───────────────────────── Account / Mi Pasaporte (P-10) ─────────────────────────
+
+export const getAccountProfile = () => request<AccountProfile>('/account/profile');
+
+export async function exportAccountJson(): Promise<string> {
+    let res = await rawFetch('/account/export', { method: 'GET' }, true);
+    if (res.status === 401 && session) {
+        const refreshed = await tryRefresh();
+        if (refreshed) res = await rawFetch('/account/export', { method: 'GET' }, true);
+        if (!refreshed || res.status === 401) {
+            clearSession();
+            expiredListeners.forEach((l) => l());
+            throw new ApiError(401, 'Tu sesión expiró. Inicia sesión de nuevo.');
+        }
+    }
+    if (!res.ok) throw new ApiError(res.status, await readError(res));
+
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+    const fallbackDate = new Date().toISOString().slice(0, 10);
+    const filename = match?.[1]
+        ? decodeURIComponent(match[1].replace(/"/g, '').trim())
+        : `pasaporte-viajes-backup-${fallbackDate}.json`;
+
+    const url = URL.createObjectURL(blob);
+    try {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    return filename;
+}
+
+export async function updateAccountDisplayName(fullName: string): Promise<SessionUser> {
+    const updated = await request<SessionUser>('/account/profile', {
+        method: 'PUT',
+        body: { fullName }
+    });
+    if (session) {
+        writeSession({ ...session, user: updated });
+    }
+    return updated;
+}
+
+export const changePassword = (currentPassword: string, newPassword: string) =>
+    request<void>('/account/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword }
+    });
+
+export const deleteAccount = (currentPassword: string, confirmationText: string) =>
+    request<void>('/account', {
+        method: 'DELETE',
+        body: { currentPassword, confirmationText }
+    });
 
 // ───────────────────────── Conversión front <-> API ─────────────────────────
 
@@ -476,6 +597,22 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 const VALID_CLIMATE_FEELINGS = new Set(['caliente', 'templado', 'frio', 'paramo']);
 
+export function sanitizeCompanionsList(raw?: string[] | null): string[] {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of raw) {
+        const cleaned = (item ?? '').trim().slice(0, 60);
+        if (!cleaned) continue;
+        const key = cleaned.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(cleaned);
+        if (out.length >= 20) break;
+    }
+    return out;
+}
+
 export function tripToWrite(trip: TripEntry, codeById: Map<string, string>): TripWrite {
     const tollCount = trip.transport?.tollCount ?? trip.tollCount ?? 0;
     const rawClimateFeeling = (trip.climateFeeling ?? '').trim();
@@ -504,6 +641,7 @@ export function tripToWrite(trip: TripEntry, codeById: Map<string, string>): Tri
         endDate,
         label: (trip.label || 'Visita').slice(0, 100),
         rating: clamp(Math.round(trip.rating || 5), 1, 5),
+        travelersCount: clamp(Math.round(trip.travelersCount || 1), 1, 99),
         accommodation,
         summary: trip.summary ?? '',
         foodReview: trip.foodReview ?? '',
@@ -516,7 +654,15 @@ export function tripToWrite(trip: TripEntry, codeById: Map<string, string>): Tri
         climateFeeling,
         climateNotes,
         weatherAvgTempC,
-        weatherCondition
+        weatherCondition,
+        tagIds: Array.from(
+            new Set(
+                (trip.tagIds ?? (trip.tags || []).map((t) => t.id)).filter(
+                    (id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0
+                )
+            )
+        ).sort((a, b) => a - b),
+        companions: sanitizeCompanionsList(trip.companions)
     };
 }
 
@@ -563,6 +709,7 @@ export function apiTripToFront(
         endDate: t.endDate ? isoToPassport(t.endDate) : null,
         label: t.label,
         rating: t.rating,
+        travelersCount: clamp(Math.round(t.travelersCount || 1), 1, 99),
         accommodation: t.accommodation ?? null,
         summary: t.summary ?? '',
         foodReview: t.foodReview ?? '',
@@ -579,6 +726,9 @@ export function apiTripToFront(
         weatherAvgTempC: t.weatherAvgTempC ?? null,
         weatherCondition: t.weatherCondition ?? null,
         updatedAt: t.updatedAt,
+        tags: Array.isArray(t.tags) ? t.tags : [],
+        tagIds: Array.isArray(t.tags) ? t.tags.map((tag) => tag.id) : [],
+        companions: sanitizeCompanionsList(t.companions),
         expenses: t.expenses.map((e) => ({
             id: e.id,
             tripEntryId: e.tripEntryId,

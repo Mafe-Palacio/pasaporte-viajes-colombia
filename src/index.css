@@ -205,6 +205,24 @@ html.dark {
   box-shadow: 0 0 0 3px var(--color-accent-light);
 }
 
+input[type="date"].input-field {
+  color-scheme: light;
+}
+
+html.dark input[type="date"].input-field {
+  color-scheme: dark;
+}
+
+input[type="date"].input-field::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 150ms ease;
+}
+
+input[type="date"].input-field::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
 .btn-accent {
   background-color: var(--color-accent);
   color: var(--color-on-accent);

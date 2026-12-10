@@ -15,7 +15,8 @@ import {
   Wallet,
   Compass
 } from 'lucide-react';
-import { Department, Municipality, TripEntry } from '../types';
+import { Department, Municipality, PassportMilestonesData, TripEntry } from '../types';
+import { PassportStampsSheet } from './PassportStampsSheet';
 import {
   FIXED_EXPENSE_CATEGORIES,
   isFixedCategory,
@@ -30,6 +31,11 @@ interface TravelReportsProps {
   trips: TripEntry[];
   homeMunicipalityId?: string | null;
   userName?: string;
+  passportData?: PassportMilestonesData | null;
+  passportLoading?: boolean;
+  passportError?: string | null;
+  onRefreshPassport?: () => void;
+  onMarkPassportSeen?: (stampKeys: string[]) => void;
   onNavigateToMunicipality: (municipalityId: string) => void;
   onNavigateToDepartment?: (departmentId: string) => void;
   onNavigateToMap: () => void;
@@ -54,6 +60,11 @@ export const TravelReports: React.FC<TravelReportsProps> = ({
   trips,
   homeMunicipalityId,
   userName,
+  passportData = null,
+  passportLoading = false,
+  passportError = null,
+  onRefreshPassport,
+  onMarkPassportSeen,
   onNavigateToMunicipality,
   onNavigateToDepartment,
   onNavigateToMap
@@ -620,6 +631,16 @@ export const TravelReports: React.FC<TravelReportsProps> = ({
             )}
           </div>
         </section>
+
+        {/* 2.5 Hoja de Sellos e Hitos Globales del Pasaporte (P-04) */}
+        <PassportStampsSheet
+          data={passportData}
+          loading={passportLoading}
+          error={passportError}
+          onRefresh={() => onRefreshPassport?.()}
+          onNavigateToDepartment={onNavigateToDepartment}
+          onMarkSeen={onMarkPassportSeen}
+        />
 
         {/* 3. Gastos por Categoría (Donut + Barras accesibles) */}
         <section aria-label="Distribución de gastos por categoría" className="surface-card p-5 sm:p-6 space-y-5">

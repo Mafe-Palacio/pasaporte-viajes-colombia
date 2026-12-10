@@ -1,0 +1,145 @@
+[
+  {
+    "code": "MUNI_1",
+    "category": "Municipalities",
+    "title": "Primer Sello",
+    "subtitle": "Registraste tu primer municipio visitado en Colombia.",
+    "stampCode": "CO-M001",
+    "ruleType": "UniqueMunicipalitiesCount",
+    "targetValue": 1,
+    "displayOrder": 10,
+    "isActive": true
+  },
+  {
+    "code": "MUNI_5",
+    "category": "Municipalities",
+    "title": "Viajero Local",
+    "subtitle": "Exploraste 5 municipios distintos del territorio nacional.",
+    "stampCode": "CO-M005",
+    "ruleType": "UniqueMunicipalitiesCount",
+    "targetValue": 5,
+    "displayOrder": 20,
+    "isActive": true
+  },
+  {
+    "code": "MUNI_10",
+    "category": "Municipalities",
+    "title": "Explorador",
+    "subtitle": "Alcanzaste 10 municipios únicos sellados en tu pasaporte.",
+    "stampCode": "CO-M010",
+    "ruleType": "UniqueMunicipalitiesCount",
+    "targetValue": 10,
+    "displayOrder": 30,
+    "isActive": true
+  },
+  {
+    "code": "MUNI_25",
+    "category": "Municipalities",
+    "title": "Ruta Nacional",
+    "subtitle": "Recorriste 25 municipios diferentes a lo largo del país.",
+    "stampCode": "CO-M025",
+    "ruleType": "UniqueMunicipalitiesCount",
+    "targetValue": 25,
+    "displayOrder": 40,
+    "isActive": true
+  },
+  {
+    "code": "MUNI_50",
+    "category": "Municipalities",
+    "title": "Trotamundos",
+    "subtitle": "Sumaste 50 municipios únicos en tu bitácora viajera.",
+    "stampCode": "CO-M050",
+    "ruleType": "UniqueMunicipalitiesCount",
+    "targetValue": 50,
+    "displayOrder": 50,
+    "isActive": true
+  },
+  {
+    "code": "MUNI_100",
+    "category": "Municipalities",
+    "title": "Centenario",
+    "subtitle": "Hito legendario: 100 municipios colombianos explorados.",
+    "stampCode": "CO-M100",
+    "ruleType": "UniqueMunicipalitiesCount",
+    "targetValue": 100,
+    "displayOrder": 60,
+    "isActive": true
+  },
+  {
+    "code": "DEPT_1",
+    "category": "Departments",
+    "title": "Primer Destino",
+    "subtitle": "Sellaste tu entrada en el primer departamento colombiano.",
+    "stampCode": "CO-D01",
+    "ruleType": "UniqueDepartmentsCount",
+    "targetValue": 1,
+    "displayOrder": 70,
+    "isActive": true
+  },
+  {
+    "code": "DEPT_5",
+    "category": "Departments",
+    "title": "5 Regiones",
+    "subtitle": "Cruzaste fronteras internas hasta conocer 5 departamentos.",
+    "stampCode": "CO-D05",
+    "ruleType": "UniqueDepartmentsCount",
+    "targetValue": 5,
+    "displayOrder": 80,
+    "isActive": true
+  },
+  {
+    "code": "DEPT_10",
+    "category": "Departments",
+    "title": "10 Departamentos",
+    "subtitle": "Tu pasaporte ya suma sellos en 10 departamentos distintos.",
+    "stampCode": "CO-D10",
+    "ruleType": "UniqueDepartmentsCount",
+    "targetValue": 10,
+    "displayOrder": 90,
+    "isActive": true
+  },
+  {
+    "code": "DEPT_16",
+    "category": "Departments",
+    "title": "Media Colombia",
+    "subtitle": "Conociste la mitad de los departamentos del país.",
+    "stampCode": "CO-D16",
+    "ruleType": "UniqueDepartmentsCount",
+    "targetValue": 16,
+    "displayOrder": 100,
+    "isActive": true
+  },
+  {
+    "code": "DEPT_32",
+    "category": "Departments",
+    "title": "Colombia Completa",
+    "subtitle": "Exploraste todos los departamentos del mapa de Colombia.",
+    "stampCode": "CO-D32",
+    "ruleType": "UniqueDepartmentsCount",
+    "targetValue": 32,
+    "displayOrder": 110,
+    "isActive": true
+  },
+  {
+    "code": "DEPT_COMPLETE_1",
+    "category": "DepartmentComplete",
+    "title": "Primer Departamento 100%",
+    "subtitle": "Completaste absolutamente todos los municipios de un departamento.",
+    "stampCode": "CO-100%",
+    "ruleType": "CompletedDepartmentsCount",
+    "targetValue": 1,
+    "displayOrder": 120,
+    "isActive": true
+  },
+  {
+    "code": "THERMAL_4",
+    "category": "ThermalFloors",
+    "title": "4 Climas de Colombia",
+    "subtitle": "Visitaste tierra caliente, templada, fría y páramo en tus rutas.",
+    "stampCode": "CO-CLM4",
+    "ruleType": "DistinctThermalFloorsCount",
+    "targetValue": 4,
+    "displayOrder": 130,
+    "isActive": true
+  }
+]

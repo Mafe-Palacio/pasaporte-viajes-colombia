@@ -1,20 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BookmarkCheck,
   Camera,
   ChevronLeft,
   ChevronRight,
+  Cloud,
+  CloudRain,
+  CloudSun,
+  Compass,
+  Feather,
   Image as ImageIcon,
   Plus,
   Star,
+  Sun,
+  Users,
+  UtensilsCrossed,
   Wallet
 } from 'lucide-react';
 import { Municipality, TripEntry, TripPhoto } from '../../types';
 import {
-  CarIcon,
-  JournalDoodle,
-  NotebookIcon,
-  PlateIcon,
-  WeatherIcon
+  GastronomyStampIllustration,
+  JournalStampIllustration,
+  RecommendationsStampIllustration,
+  RouteStampIllustration,
+  WeatherStampIllustration,
+  type WeatherStampVariant
 } from '../summaryIcons';
 import {
   getCategoryVisual,
@@ -23,6 +33,7 @@ import {
   normalizeCategory
 } from '../../utils/expenseCategories';
 import { getThermalFloorLabel, type ThermalFloor, type TripWeather } from '../../services/weather';
+import { TravelTagIcon } from './TripTagsAndCompanionsEditor';
 
 export type VisitTabId = 'resumen' | 'gastos' | 'experiencia' | 'ruta' | 'fotos';
 
@@ -41,6 +52,28 @@ interface VisitSummaryBentoProps {
 
 const formatThousands = (val: number) =>
   new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(Math.max(0, Math.round(val || 0)));
+
+function resolveWeatherStampVariant(
+  weatherData: TripWeather | null,
+  weatherCondition?: string | null,
+  climateNotes?: string
+): WeatherStampVariant {
+  if (weatherData && typeof weatherData.weatherCode === 'number') {
+    const code = weatherData.weatherCode;
+    if (code === 0 || code === 1) return 'sun';
+    if (code === 2) return 'mixed';
+    if (code === 3 || code === 45 || code === 48) return 'cloudy';
+    if (code >= 51) return 'rain';
+  }
+  const text = `${weatherData?.description ?? ''} ${weatherCondition ?? ''} ${climateNotes ?? ''}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (/(lluv|aguacer|torment|chubasc|llovizn|rain|storm|drizzle)/.test(text)) return 'rain';
+  if (/(despejad|solead|sol\b|clear|sunny)/.test(text)) return 'sun';
+  if (/(nublad|cubiert|niebl|neblin|overcast|fog|cloudy)/.test(text)) return 'cloudy';
+  return 'mixed';
+}
 
 const CarouselPhotoTile: React.FC<{
   photo: TripPhoto;
@@ -176,6 +209,19 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
     : typeof trip.weatherAvgTempC === 'number' && Number.isFinite(trip.weatherAvgTempC)
       ? Math.round(trip.weatherAvgTempC)
       : null;
+  const weatherStampVariant = resolveWeatherStampVariant(
+    weatherData,
+    trip.weatherCondition,
+    climateNotesText
+  );
+  const WeatherHeaderIcon =
+    weatherStampVariant === 'sun'
+      ? Sun
+      : weatherStampVariant === 'rain'
+        ? CloudRain
+        : weatherStampVariant === 'cloudy'
+          ? Cloud
+          : CloudSun;
 
   const anecdotesText = (trip.summary || '').trim();
   const notesText = (trip.doNotForgetNotes || '').trim();
@@ -196,14 +242,37 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
       <div className="lg:col-span-8 surface-card p-5 flex flex-col justify-between gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-mono-data text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-              Visita {visitNumber} · {trip.tripDate}
-              {trip.endDate ? ` – ${trip.endDate}` : ''}
-              {trip.accommodation ? ` · ${trip.accommodation}` : ''}
+            <p className="font-mono-data text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span>
+                Visita {visitNumber} · {trip.tripDate}
+                {trip.endDate ? ` – ${trip.endDate}` : ''}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                · <Users className="w-3 h-3 text-accent-readable" aria-hidden="true" />
+                {trip.travelersCount || 1}{' '}
+                {(trip.travelersCount || 1) === 1 ? 'persona' : 'personas'}
+                {trip.companions && trip.companions.length > 0
+                  ? ` · ${trip.companions.join(', ')}`
+                  : ''}
+              </span>
+              {trip.accommodation ? <span>· {trip.accommodation}</span> : null}
             </p>
             <h3 className="text-base font-semibold text-[var(--text-primary)] mt-0.5">
               Recuerdos de {municipality.name}
             </h3>
+            {trip.tags && trip.tags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                {trip.tags.map((tag) => (
+                  <span
+                    key={tag.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--bg-surface-2)] border border-dashed border-[var(--border-strong)] text-[var(--text-secondary)]"
+                  >
+                    <TravelTagIcon name={tag.icon} className="w-2.5 h-2.5 text-accent-readable" />
+                    <span>{tag.name}</span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -316,6 +385,15 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
                     meaningfulExpensesCount === 1 ? 'gasto registrado' : 'gastos registrados'
                   }`}
             </p>
+            {totalExpensesCop > 0 && (trip.travelersCount || 1) > 1 && (
+              <p className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-lg bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] font-mono-data text-[11px] text-[var(--text-secondary)]">
+                <Users className="w-3 h-3 text-accent-readable flex-shrink-0" aria-hidden="true" />
+                <span>
+                  ≈ $ {formatThousands(totalExpensesCop / (trip.travelersCount || 1))} COP / persona
+                  ({trip.travelersCount} personas)
+                </span>
+              </p>
+            )}
           </div>
         </div>
 
@@ -363,29 +441,39 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
         </div>
       </div>
 
-      {/* 3) GASTRONOMÍA (4 cols — Doodle UI) */}
+      {/* 3) GASTRONOMÍA (4 cols — Sello grabado de pasaporte) */}
       <div
         role="button"
         tabIndex={0}
         onClick={() => onGoToTab('experiencia')}
         onKeyDown={(e) => handleCardKey(e, 'experiencia')}
-        className="lg:col-span-4 surface-card-interactive relative overflow-hidden p-5 min-h-[168px] flex flex-col justify-between gap-3 cursor-pointer group"
+        className="lg:col-span-4 surface-card-interactive relative overflow-hidden p-5 min-h-[172px] flex flex-col justify-between gap-3 cursor-pointer group"
       >
         <div
           aria-hidden="true"
-          className="absolute -right-2 -bottom-2 text-[var(--text-muted)] opacity-25 group-hover:opacity-45 transition-opacity pointer-events-none doodle-corner-mask"
+          className="absolute -right-2 -bottom-2 pointer-events-none select-none text-[#5B2834]/25 dark:text-[#E5DDD0]/18 group-hover:text-[#5B2834]/42 dark:group-hover:text-[#E5DDD0]/32 transition-all duration-300 ease-out -rotate-6 group-hover:scale-105 [mask-image:radial-gradient(ellipse_115%_115%_at_76%_76%,#000_60%,transparent_100%)]"
         >
-          <PlateIcon className="w-24 h-24" />
+          <GastronomyStampIllustration className="w-[108px] h-[108px]" />
         </div>
 
-        <div className="relative z-10 flex items-baseline justify-between gap-2">
-          <h4 className="text-base font-semibold text-[var(--text-primary)]">Gastronomía</h4>
-          <span className="text-xs font-semibold text-accent-readable group-hover:underline">
+        <div className="relative z-10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              aria-hidden="true"
+              className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 bg-[#F4EFE6] dark:bg-white/5 border border-[#E5DDD0] dark:border-white/10 text-[#5B2834] dark:text-[#E5DDD0]"
+            >
+              <UtensilsCrossed className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
+            <h4 className="text-base font-semibold text-[var(--text-primary)] truncate">
+              Gastronomía
+            </h4>
+          </div>
+          <span className="text-xs font-semibold text-accent-readable group-hover:underline shrink-0">
             {hasFood ? 'Editar ›' : 'Agregar ›'}
           </span>
         </div>
 
-        <div className="relative z-10 space-y-2 pr-14">
+        <div className="relative z-10 space-y-2 pr-20">
           {favDish ? (
             <span className={chipClass}>{favDish}</span>
           ) : (
@@ -399,29 +487,39 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
         </div>
       </div>
 
-      {/* 4) RUTA Y TRANSPORTE (4 cols — Doodle UI) */}
+      {/* 4) RUTA Y TRANSPORTE (4 cols — Sello cartográfico de pasaporte) */}
       <div
         role="button"
         tabIndex={0}
         onClick={() => onGoToTab('ruta')}
         onKeyDown={(e) => handleCardKey(e, 'ruta')}
-        className="lg:col-span-4 surface-card-interactive relative overflow-hidden p-5 min-h-[168px] flex flex-col justify-between gap-3 cursor-pointer group"
+        className="lg:col-span-4 surface-card-interactive relative overflow-hidden p-5 min-h-[172px] flex flex-col justify-between gap-3 cursor-pointer group"
       >
         <div
           aria-hidden="true"
-          className="absolute -right-2 -bottom-2 text-[var(--text-muted)] opacity-25 group-hover:opacity-45 transition-opacity pointer-events-none doodle-corner-mask"
+          className="absolute -right-2 -bottom-2 pointer-events-none select-none text-[#5B2834]/25 dark:text-[#E5DDD0]/18 group-hover:text-[#5B2834]/42 dark:group-hover:text-[#E5DDD0]/32 transition-all duration-300 ease-out group-hover:scale-105 [mask-image:radial-gradient(ellipse_115%_115%_at_76%_76%,#000_60%,transparent_100%)]"
         >
-          <CarIcon className="w-28 h-20" />
+          <RouteStampIllustration className="w-[108px] h-[108px]" />
         </div>
 
-        <div className="relative z-10 flex items-baseline justify-between gap-2">
-          <h4 className="text-base font-semibold text-[var(--text-primary)]">Ruta y transporte</h4>
-          <span className="text-xs font-semibold text-accent-readable group-hover:underline">
+        <div className="relative z-10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              aria-hidden="true"
+              className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 bg-[#F4EFE6] dark:bg-white/5 border border-[#E5DDD0] dark:border-white/10 text-[#5B2834] dark:text-[#E5DDD0]"
+            >
+              <Compass className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
+            <h4 className="text-base font-semibold text-[var(--text-primary)] truncate">
+              Ruta y transporte
+            </h4>
+          </div>
+          <span className="text-xs font-semibold text-accent-readable group-hover:underline shrink-0">
             {hasTransport ? 'Editar ›' : 'Agregar ›'}
           </span>
         </div>
 
-        <div className="relative z-10 space-y-2 pr-14">
+        <div className="relative z-10 space-y-2 pr-20">
           {!hasTransport ? (
             <p className="text-xs text-[var(--text-muted)]">
               Registra el medio de transporte, estado de la vía y peajes.
@@ -445,29 +543,37 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
         </div>
       </div>
 
-      {/* 5) CLIMA Y PISO TÉRMICO (4 cols — Doodle UI) */}
+      {/* 5) CLIMA Y PISO TÉRMICO (4 cols — Grabado meteorológico de bitácora) */}
       <div
         role="button"
         tabIndex={0}
         onClick={() => onGoToTab('ruta')}
         onKeyDown={(e) => handleCardKey(e, 'ruta')}
-        className="lg:col-span-4 surface-card-interactive relative overflow-hidden p-5 min-h-[168px] flex flex-col justify-between gap-3 cursor-pointer group"
+        className="lg:col-span-4 surface-card-interactive relative overflow-hidden p-5 min-h-[172px] flex flex-col justify-between gap-3 cursor-pointer group"
       >
         <div
           aria-hidden="true"
-          className="absolute -right-2 -bottom-2 text-[var(--text-muted)] opacity-25 group-hover:opacity-45 transition-opacity pointer-events-none doodle-corner-mask"
+          className="absolute -right-2 -bottom-2 pointer-events-none select-none text-[#5B2834]/25 dark:text-[#E5DDD0]/18 group-hover:text-[#5B2834]/42 dark:group-hover:text-[#E5DDD0]/32 transition-all duration-300 ease-out group-hover:scale-105 [mask-image:radial-gradient(ellipse_115%_115%_at_76%_76%,#000_60%,transparent_100%)]"
         >
-          <WeatherIcon className="w-28 h-24" />
+          <WeatherStampIllustration variant={weatherStampVariant} className="w-[108px] h-[108px]" />
         </div>
 
-        <div className="relative z-10 flex items-baseline justify-between gap-2">
-          <h4 className="text-base font-semibold text-[var(--text-primary)]">Clima</h4>
-          <span className="text-xs font-semibold text-accent-readable group-hover:underline">
+        <div className="relative z-10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              aria-hidden="true"
+              className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 bg-[#F4EFE6] dark:bg-white/5 border border-[#E5DDD0] dark:border-white/10 text-[#5B2834] dark:text-[#E5DDD0]"
+            >
+              <WeatherHeaderIcon className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
+            <h4 className="text-base font-semibold text-[var(--text-primary)] truncate">Clima</h4>
+          </div>
+          <span className="text-xs font-semibold text-accent-readable group-hover:underline shrink-0">
             Ver detalle ›
           </span>
         </div>
 
-        <div className="relative z-10 space-y-2 pr-14">
+        <div className="relative z-10 space-y-2 pr-20">
           <div className="flex flex-wrap items-baseline gap-2">
             {meanTemp !== null && (
               <span className="font-mono-data text-2xl font-semibold text-[var(--text-primary)]">
@@ -485,23 +591,31 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
         </div>
       </div>
 
-      {/* 6) ANÉCDOTAS E HISTORIA + CALIFICACIÓN (6 cols) */}
-      <div className="lg:col-span-6 surface-card relative overflow-hidden p-5 flex flex-col justify-between gap-3.5">
+      {/* 6) ANÉCDOTAS E HISTORIA + CALIFICACIÓN (6 cols — Sello editorial) */}
+      <div className="lg:col-span-6 surface-card relative overflow-hidden p-5 flex flex-col justify-between gap-3.5 group">
         <div
           aria-hidden="true"
-          className="absolute right-2 bottom-2 text-[var(--text-muted)] opacity-20 pointer-events-none doodle-corner-mask"
+          className="absolute -right-2 -bottom-2 pointer-events-none select-none text-[#5B2834]/22 dark:text-[#E5DDD0]/16 group-hover:text-[#5B2834]/38 dark:group-hover:text-[#E5DDD0]/28 transition-all duration-300 ease-out rotate-3 group-hover:scale-105 [mask-image:radial-gradient(ellipse_115%_115%_at_76%_76%,#000_60%,transparent_100%)]"
         >
-          <JournalDoodle className="w-24 h-20" />
+          <JournalStampIllustration className="w-[104px] h-[104px]" />
         </div>
 
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 className="text-base font-semibold text-[var(--text-primary)]">
-              Anécdotas e historia del viaje
-            </h4>
-            <p className="text-xs text-[var(--text-muted)]">
-              Calificación general y relato memorable de la visita
-            </p>
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span
+              aria-hidden="true"
+              className="w-7 h-7 mt-0.5 rounded-full flex items-center justify-center flex-shrink-0 bg-[#F4EFE6] dark:bg-white/5 border border-[#E5DDD0] dark:border-white/10 text-[#5B2834] dark:text-[#E5DDD0]"
+            >
+              <Feather className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <h4 className="text-base font-semibold text-[var(--text-primary)]">
+                Anécdotas e historia del viaje
+              </h4>
+              <p className="text-xs text-[var(--text-muted)]">
+                Calificación general y relato memorable de la visita
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-1" role="group" aria-label="Calificación del viaje">
             {[1, 2, 3, 4, 5].map((star) => (
@@ -538,7 +652,7 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
         </div>
       </div>
 
-      {/* 7) RECOMENDACIONES / NO OLVIDAR (6 cols — separado de Anécdotas) */}
+      {/* 7) RECOMENDACIONES / NO OLVIDAR (6 cols — Sello editorial de libreta) */}
       <div
         role="button"
         tabIndex={0}
@@ -548,26 +662,34 @@ export const VisitSummaryBento: React.FC<VisitSummaryBentoProps> = ({
       >
         <div
           aria-hidden="true"
-          className="absolute right-2 bottom-2 text-[var(--text-muted)] opacity-25 group-hover:opacity-45 transition-opacity pointer-events-none doodle-corner-mask"
+          className="absolute -right-2 -bottom-2 pointer-events-none select-none text-[#5B2834]/22 dark:text-[#E5DDD0]/16 group-hover:text-[#5B2834]/40 dark:group-hover:text-[#E5DDD0]/30 transition-all duration-300 ease-out -rotate-[5deg] group-hover:scale-105 [mask-image:radial-gradient(ellipse_115%_115%_at_76%_76%,#000_60%,transparent_100%)]"
         >
-          <NotebookIcon className="w-24 h-20" />
+          <RecommendationsStampIllustration className="w-[108px] h-[108px]" />
         </div>
 
-        <div className="relative z-10 flex items-baseline justify-between gap-2">
-          <div>
-            <h4 className="text-base font-semibold text-[var(--text-primary)]">
-              Recomendaciones · No olvidar
-            </h4>
-            <p className="text-xs text-[var(--text-muted)]">
-              Recordatorios prácticos para volver o recomendar
-            </p>
+        <div className="relative z-10 flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span
+              aria-hidden="true"
+              className="w-7 h-7 mt-0.5 rounded-full flex items-center justify-center flex-shrink-0 bg-[#F4EFE6] dark:bg-white/5 border border-[#E5DDD0] dark:border-white/10 text-[#5B2834] dark:text-[#E5DDD0]"
+            >
+              <BookmarkCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <h4 className="text-base font-semibold text-[var(--text-primary)]">
+                Recomendaciones · No olvidar
+              </h4>
+              <p className="text-xs text-[var(--text-muted)]">
+                Recordatorios prácticos para volver o recomendar
+              </p>
+            </div>
           </div>
-          <span className="text-xs font-semibold text-accent-readable group-hover:underline shrink-0">
+          <span className="text-xs font-semibold text-accent-readable group-hover:underline shrink-0 pt-1">
             {notesText ? 'Editar ›' : 'Agregar ›'}
           </span>
         </div>
 
-        <div className="relative z-10 pr-16 flex-1">
+        <div className="relative z-10 pr-24 flex-1">
           {notesText ? (
             <p className="text-sm text-[var(--text-secondary)] whitespace-pre-line line-clamp-4 leading-relaxed">
               {notesText}

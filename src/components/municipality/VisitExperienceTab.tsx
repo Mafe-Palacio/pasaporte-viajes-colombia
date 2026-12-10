@@ -1,11 +1,22 @@
-import React, { useState } from 'react';
-import { Star, Utensils, BookOpen, BookmarkCheck, Calendar, BedDouble } from 'lucide-react';
-import { Municipality, TripEntry } from '../../types';
+import React, { useEffect, useState } from 'react';
+import { Star, Utensils, BookOpen, BookmarkCheck, BedDouble, Tag } from 'lucide-react';
+import { Municipality, TravelTag, TripEntry } from '../../types';
 import { DoneButton } from '../DoneButton';
+import { TravelersCountSelector } from './TravelersCountSelector';
+import {
+  DatePickerField,
+  MAX_VALID_DATE,
+  MIN_VALID_DATE,
+  isCompleteValidDate
+} from './DatePickerField';
+import { TripTagsAndCompanionsEditor } from './TripTagsAndCompanionsEditor';
 
 interface VisitExperienceTabProps {
   municipality: Municipality;
   trip: TripEntry;
+  availableTags?: TravelTag[];
+  savedCompanions?: string[];
+  onDismissCompanionSuggestion?: (name: string) => void;
   dirty: boolean;
   isSaving: boolean;
   hasSyncProblem: boolean;
@@ -24,6 +35,9 @@ interface VisitExperienceTabProps {
 export const VisitExperienceTab: React.FC<VisitExperienceTabProps> = ({
   municipality,
   trip,
+  availableTags = [],
+  savedCompanions = [],
+  onDismissCompanionSuggestion,
   dirty,
   isSaving,
   hasSyncProblem,
@@ -35,8 +49,20 @@ export const VisitExperienceTab: React.FC<VisitExperienceTabProps> = ({
   onRetrySync
 }) => {
   const [dateError, setDateError] = useState<string | null>(null);
-  const startIso = passportToIsoDate(trip.tripDate);
-  const endIso = trip.endDate ? passportToIsoDate(trip.endDate) : '';
+  const savedStartIso = passportToIsoDate(trip.tripDate);
+  const savedEndIso = trip.endDate ? passportToIsoDate(trip.endDate) : '';
+
+  // Estado local independiente para evitar que React reinicie <input type="date"> mientras se digita el año
+  const [localStartDate, setLocalStartDate] = useState<string>(savedStartIso);
+  const [localEndDate, setLocalEndDate] = useState<string>(savedEndIso);
+
+  useEffect(() => {
+    setLocalStartDate(passportToIsoDate(trip.tripDate));
+    setLocalEndDate(trip.endDate ? passportToIsoDate(trip.endDate) : '');
+    setDateError(null);
+    // Sincronizar únicamente al cambiar de visita (trip.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trip.id]);
 
   const updateField = (patch: Partial<TripEntry>) => {
     onMarkDirty();
@@ -44,29 +70,71 @@ export const VisitExperienceTab: React.FC<VisitExperienceTabProps> = ({
   };
 
   const handleStartDateChange = (iso: string) => {
-    if (!iso) return;
+    setLocalStartDate(iso);
+    if (!isCompleteValidDate(iso)) {
+      return;
+    }
+
     const formatted = formatSafePassportDate(iso);
-    if (endIso && endIso < iso) {
-      setDateError('La fecha de regreso se ajustó porque era anterior a la de inicio.');
-      updateField({ tripDate: formatted, endDate: formatted });
+    if (localEndDate && isCompleteValidDate(localEndDate) && localEndDate < iso) {
+      setDateError('La fecha de regreso no puede ser anterior a la fecha de inicio.');
       return;
     }
     setDateError(null);
-    updateField({ tripDate: formatted });
+    updateField({
+      tripDate: formatted,
+      ...(localEndDate && isCompleteValidDate(localEndDate)
+        ? { endDate: formatSafePassportDate(localEndDate) }
+        : {})
+    });
   };
 
   const handleEndDateChange = (iso: string) => {
+    setLocalEndDate(iso);
     if (!iso) {
       setDateError(null);
       updateField({ endDate: null });
       return;
     }
-    if (iso < startIso) {
+    // Mientras el usuario digita el año (ej. 0002-12-16 o 0020-12-16), no validar ni reiniciar
+    if (!isCompleteValidDate(iso)) {
+      return;
+    }
+
+    const effectiveStart = isCompleteValidDate(localStartDate) ? localStartDate : savedStartIso;
+    if (iso < effectiveStart) {
       setDateError('La fecha de regreso no puede ser anterior a la fecha de inicio.');
       return;
     }
     setDateError(null);
     updateField({ endDate: formatSafePassportDate(iso) });
+  };
+
+  const handleStartDateBlur = () => {
+    if (!isCompleteValidDate(localStartDate)) {
+      setLocalStartDate(savedStartIso);
+      setDateError('Ingresa una fecha de inicio válida (año de 4 dígitos entre 1900 y 2100).');
+      return;
+    }
+    if (localEndDate && isCompleteValidDate(localEndDate) && localEndDate < localStartDate) {
+      setDateError('La fecha de regreso no puede ser anterior a la fecha de inicio.');
+    }
+  };
+
+  const handleEndDateBlur = () => {
+    if (!localEndDate) {
+      setDateError(null);
+      return;
+    }
+    if (!isCompleteValidDate(localEndDate)) {
+      setLocalEndDate(savedEndIso);
+      setDateError('Ingresa una fecha de regreso válida (año de 4 dígitos entre 1900 y 2100).');
+      return;
+    }
+    const effectiveStart = isCompleteValidDate(localStartDate) ? localStartDate : savedStartIso;
+    if (localEndDate < effectiveStart) {
+      setDateError('La fecha de regreso no puede ser anterior a la fecha de inicio.');
+    }
   };
 
   return (
@@ -93,19 +161,15 @@ export const VisitExperienceTab: React.FC<VisitExperienceTabProps> = ({
             >
               Fecha de inicio
             </label>
-            <div className="relative">
-              <Calendar
-                className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                id="trip-start-date"
-                type="date"
-                value={startIso}
-                onChange={(e) => handleStartDateChange(e.target.value)}
-                className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
-              />
-            </div>
+            <DatePickerField
+              id="trip-start-date"
+              value={localStartDate}
+              min={MIN_VALID_DATE}
+              max={MAX_VALID_DATE}
+              align="left"
+              onChange={(nextIso) => handleStartDateChange(nextIso)}
+              onBlur={handleStartDateBlur}
+            />
           </div>
 
           <div className="md:col-span-3 space-y-1.5">
@@ -115,20 +179,16 @@ export const VisitExperienceTab: React.FC<VisitExperienceTabProps> = ({
             >
               Fecha de regreso <span className="font-normal text-[var(--text-muted)]">(opcional)</span>
             </label>
-            <div className="relative">
-              <Calendar
-                className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                id="trip-end-date"
-                type="date"
-                min={startIso}
-                value={endIso}
-                onChange={(e) => handleEndDateChange(e.target.value)}
-                className="input-field w-full pl-9 pr-3 py-2.5 text-sm"
-              />
-            </div>
+            <DatePickerField
+              id="trip-end-date"
+              value={localEndDate}
+              min={isCompleteValidDate(localStartDate) ? localStartDate : MIN_VALID_DATE}
+              max={MAX_VALID_DATE}
+              allowClear
+              align="left"
+              onChange={(nextIso) => handleEndDateChange(nextIso)}
+              onBlur={handleEndDateBlur}
+            />
           </div>
 
           <div className="md:col-span-6 space-y-1.5">
@@ -157,6 +217,42 @@ export const VisitExperienceTab: React.FC<VisitExperienceTabProps> = ({
             {dateError}
           </p>
         )}
+
+        <div className="pt-1">
+          <TravelersCountSelector
+            id="trip-travelers-count"
+            label="Personas que viajaron"
+            value={trip.travelersCount || 1}
+            onChange={(next) => updateField({ travelersCount: next })}
+          />
+        </div>
+      </section>
+
+      {/* 0.5 Etiquetas y compañeros (P-12) */}
+      <section className="pt-5 border-t border-[var(--border-subtle)] space-y-4">
+        <div className="flex items-center gap-2">
+          <Tag className="w-4 h-4 text-accent-readable" strokeWidth={1.75} aria-hidden="true" />
+          <div>
+            <h3 className="text-base font-semibold text-[var(--text-primary)]">
+              Etiquetas y compañeros
+            </h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              Clasifica el estilo del viaje y registra quiénes te acompañaron
+            </p>
+          </div>
+        </div>
+
+        <TripTagsAndCompanionsEditor
+          availableTags={availableTags}
+          selectedTagIds={trip.tagIds ?? (trip.tags || []).map((t) => t.id)}
+          onChangeTags={(nextIds, nextTags) =>
+            updateField({ tagIds: nextIds, tags: nextTags })
+          }
+          companions={trip.companions || []}
+          savedCompanions={savedCompanions}
+          onChangeCompanions={(next) => updateField({ companions: next })}
+          onDismissSuggestion={onDismissCompanionSuggestion}
+        />
       </section>
 
       {/* 1. Anécdotas e historia */}

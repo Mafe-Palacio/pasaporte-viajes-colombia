@@ -95,7 +95,11 @@ builder.Services.AddRateLimiter(options =>
             Type = "https://httpstatuses.com/429"
         };
         problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
-        await context.HttpContext.Response.WriteAsJsonAsync(problem, token);
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            problem,
+            options: null,
+            contentType: "application/problem+json; charset=utf-8",
+            cancellationToken: token);
     };
 
     options.AddPolicy("auth-strict", httpContext =>
@@ -120,6 +124,7 @@ builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
     client.Timeout = TimeSpan.FromSeconds(3);
 });
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IPassportMilestoneService, PassportMilestoneService>();
 // Fotos: si hay 'Storage:ServiceUrl' usamos Neon Object Storage (S3); si no, la carpeta local /uploads.
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Storage:ServiceUrl"]))
@@ -153,7 +158,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 
     p.AllowAnyHeader()
      .AllowAnyMethod()
-     .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size", "X-Total-Pages", "Retry-After");
+     .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size", "X-Total-Pages", "Retry-After", "Content-Disposition");
 }));
 
 // ───────────── Controladores + Swagger ─────────────
@@ -190,7 +195,10 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
 
-    await db.Database.MigrateAsync();
+    if (db.Database.IsRelational())
+        await db.Database.MigrateAsync();
+    else
+        await db.Database.EnsureCreatedAsync();
     await DbSeeder.SeedAsync(db, app.Environment.ContentRootPath, logger);
 }
 
@@ -216,7 +224,8 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-if (!app.Environment.IsDevelopment()) app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
+    app.UseHttpsRedirection();
 
 // Solo con almacenamiento local: sirve las fotos guardadas en /uploads
 if (app.Services.GetRequiredService<IPhotoStorage>() is LocalPhotoStorage localStorage)
@@ -235,3 +244,5 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program { }

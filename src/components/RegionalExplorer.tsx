@@ -79,12 +79,15 @@ interface RegionalExplorerProps {
   municipalities: Municipality[];
   trips?: TripEntry[];
   homeMunicipalityId?: string | null;
+  userId?: string | null;
   userName?: string;
+  onUpdateUserName?: (nextName: string) => void | Promise<void>;
   onBackToCountry: () => void;
   onSelectMunicipality: (municipalityId: string) => void;
   onSelectDepartment?: (deptId: string) => void;
   onNavigateToRecuerdos?: () => void;
   onNavigateToReportes?: () => void;
+  onNavigateToPerfil?: () => void;
   onLogout?: () => void;
 }
 
@@ -94,11 +97,14 @@ export const RegionalExplorer: React.FC<RegionalExplorerProps> = ({
   municipalities,
   trips = [],
   homeMunicipalityId,
+  userId,
   userName,
+  onUpdateUserName,
   onBackToCountry,
   onSelectMunicipality,
   onNavigateToRecuerdos,
   onNavigateToReportes,
+  onNavigateToPerfil,
   onLogout
 }) => {
   const [filter, setFilter] = useState<'all' | 'visited' | 'pending'>('all');
@@ -322,8 +328,11 @@ export const RegionalExplorer: React.FC<RegionalExplorerProps> = ({
         onSelectExplorador={onBackToCountry}
         onSelectRecuerdos={onNavigateToRecuerdos}
         onSelectReportes={onNavigateToReportes}
+        onSelectPerfil={onNavigateToPerfil}
         onLogout={onLogout}
+        userId={userId}
         userName={userName}
+        onUpdateUserName={onUpdateUserName}
       />
 
       {/* Área Principal Unificada (misma anatomía exacta que CountryExplorer) */}

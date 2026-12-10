@@ -24,7 +24,7 @@ public class AuthController : ApiControllerBase
     [HttpPost("register")]
     [AllowAnonymous]
     [EnableRateLimiting("auth-strict")]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request, CancellationToken ct)
@@ -44,7 +44,7 @@ public class AuthController : ApiControllerBase
 
         var response = IssueTokens(user);
         await _db.SaveChangesAsync(ct);
-        return Ok(response);
+        return StatusCode(StatusCodes.Status201Created, response);
     }
 
     [HttpPost("login")]

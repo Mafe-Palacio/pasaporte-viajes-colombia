@@ -339,9 +339,10 @@ export class TripSync {
             if (saved.updatedAt) this.deps.onTripSynced?.(tripId, saved.updatedAt);
         }
 
-        // 2) Gastos
-        const expenseIds = new Set(trip.expenses.map((e) => e.id));
-        for (const exp of trip.expenses) {
+        // 2) Gastos (solo sincronizamos montos > 0 según validación del backend)
+        const activeExpenses = trip.expenses.filter((e) => Number(e.amountCop) > 0);
+        const expenseIds = new Set(activeExpenses.map((e) => e.id));
+        for (const exp of activeExpenses) {
             const fp = this.fingerprint(exp, trip.tripDate);
             const known = snap.expenses.get(exp.id);
             if (known === undefined) {

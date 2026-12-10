@@ -66,6 +66,13 @@ export interface TripTransport {
   notes: string;
 }
 
+export interface TravelTag {
+  id: number;
+  code: string;
+  name: string;
+  icon: string;
+}
+
 export interface TripEntry {
   id: string;
   municipalityId: string;
@@ -77,6 +84,7 @@ export interface TripEntry {
   label: string; // e.g. "Visita 1"
   isHomeTrip?: boolean;
   rating: number; // 1-5
+  travelersCount?: number; // 1-99, default 1
   accommodation?: string | null;
   summary: string;
   foodReview: string;
@@ -93,6 +101,71 @@ export interface TripEntry {
   weatherAvgTempC?: number | null;
   weatherCondition?: string | null;
   updatedAt?: string;
+  tags?: TravelTag[];
+  tagIds?: number[];
+  companions?: string[];
   expenses: ExpenseLog[];
   photos: TripPhoto[];
+}
+
+export interface PassportMilestoneItem {
+  id: number;
+  code: string;
+  category: string;
+  title: string;
+  subtitle: string;
+  stampCode: string;
+  stampKey: string;
+  current: number;
+  target: number;
+  progressPercent: number;
+  unlocked: boolean;
+  unlockedAt: string | null;
+  isNew: boolean;
+}
+
+export interface DepartmentCompleteStamp {
+  stampKey: string;
+  departmentId: string;
+  departmentCode: string;
+  departmentName: string;
+  stampCode: string;
+  totalMunicipalities: number;
+  unlockedAt: string;
+  isNew: boolean;
+}
+
+export interface PassportMilestonesData {
+  unlockedCount: number;
+  totalCount: number;
+  unseenCount: number;
+  milestones: PassportMilestoneItem[];
+  completedDepartments: DepartmentCompleteStamp[];
+}
+
+export interface RecentPassportStamp {
+  stampKey: string;
+  stampCode: string;
+  title: string;
+  subtitle: string;
+  kind: 'milestone' | 'department' | 'municipality' | string;
+  unlockedAt: string;
+}
+
+export interface AccountProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  createdAt: string;
+  homeMunicipalityId: string | null;
+  homeMunicipalityName: string | null;
+  homeDepartmentName: string | null;
+  visitedMunicipalitiesCount: number;
+  totalMunicipalities: number;
+  visitedDepartmentsCount: number;
+  totalDepartments: number;
+  totalTripsCount: number;
+  totalPhotosCount: number;
+  unlockedStampsCount: number;
+  recentStamps: RecentPassportStamp[];
 }

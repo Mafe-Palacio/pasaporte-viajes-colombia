@@ -12,8 +12,10 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeManifestIcons: false,
+        includeAssets: [],
         manifest: {
+          id: '/',
           name: 'Pasaporte de Viajes Colombia',
           short_name: 'Pasaporte',
           description:
@@ -21,27 +23,28 @@ export default defineConfig(() => {
           theme_color: '#2D0C15',
           background_color: '#F8F4ED',
           display: 'standalone',
+          orientation: 'portrait',
           start_url: '/',
           scope: '/',
           lang: 'es-CO',
           icons: [
             {
-              src: 'pwa-192x192.png',
+              src: '/pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any'
             },
             {
-              src: 'pwa-512x512.png',
+              src: '/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
-              purpose: 'any maskable'
+              purpose: 'any'
             },
             {
-              src: 'apple-touch-icon.png',
-              sizes: '180x180',
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
               type: 'image/png',
-              purpose: 'any'
+              purpose: 'maskable'
             }
           ]
         },

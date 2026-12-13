@@ -14,12 +14,12 @@ Especificación técnica y funcional 100 % sincronizada con el estado real del r
 | **Ubicación** | Medellín, Antioquia, Colombia |
 
 > **Paquete documental completo del repositorio:**
-> - [README.md](./README.md) — Inicio rápido e índice general del proyecto.
-> - [backend/README.md](./backend/README.md) — Manual técnico del backend `.NET 10`, secretos, migraciones y Docker.
-> - [docs/MANUAL_SISTEMA.md](./docs/MANUAL_SISTEMA.md) — Manual técnico de arquitectura interna, operación y resolución de problemas.
-> - [docs/MANUAL_USUARIO.md](./docs/MANUAL_USUARIO.md) — Manual de usuario para viajeros (lenguaje cercano, sin tecnicismos).
-> - [docs/GUIA_ESTILOS_UI_UX.md](./docs/GUIA_ESTILOS_UI_UX.md) — Guía de estilos UI/UX y sistema de diseño editorial.
-> - [docs/PLAN_Y_MATRIZ_QA.md](./docs/PLAN_Y_MATRIZ_QA.md) — Plan de pruebas QA (`CP-01`–`CP-13`) y matriz de cobertura verificada.
+> - [README.md](../README.md) — Inicio rápido e índice general del proyecto.
+> - [backend/README.md](../backend/README.md) — Manual técnico del backend `.NET 10`, secretos, migraciones y Docker.
+> - [docs/MANUAL_SISTEMA.md](./MANUAL_SISTEMA.md) — Manual técnico de arquitectura interna, operación y resolución de problemas.
+> - [docs/MANUAL_USUARIO.md](./MANUAL_USUARIO.md) — Manual de usuario para viajeros (lenguaje cercano, sin tecnicismos).
+> - [docs/GUIA_ESTILOS_UI_UX.md](./GUIA_ESTILOS_UI_UX.md) — Guía de estilos UI/UX y sistema de diseño editorial.
+> - [docs/PLAN_Y_MATRIZ_QA.md](./PLAN_Y_MATRIZ_QA.md) — Plan de pruebas QA (`CP-01`–`CP-13`) y matriz de cobertura verificada.
 
 ---
 
@@ -476,13 +476,13 @@ erDiagram
 - **Backend (Contenedor Docker `.NET 10`):** `backend/Dockerfile` multi-stage (`sdk:10.0` → `aspnet:10.0`), usuario no-root `$APP_UID`, puerto `8080` y `HEALTHCHECK` contra `/api/health`.
 - **Configuración segura por entorno:** `appsettings.Production.json` restringe `Cors:Origins` a `["https://mafe-palacio.github.io"]` y `Program.cs` descarta automáticamente `*` fuera de `Development`.
 - **Variables de entorno reales del backend:** `ConnectionStrings__DefaultConnection`, `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience`, `Storage__ServiceUrl`, `Storage__Region`, `Storage__Bucket`, `Storage__AccessKey`, `Storage__SecretKey`, `Storage__UrlExpiryMinutes`, `Cors__Origins__0`.
-- **Observabilidad:** logging estructurado con **Serilog** + trazabilidad `traceId` en `ProblemDetails`. Ver detalles operativos en [docs/MANUAL_SISTEMA.md](./docs/MANUAL_SISTEMA.md) y [backend/README.md](./backend/README.md).
+- **Observabilidad:** logging estructurado con **Serilog** + trazabilidad `traceId` en `ProblemDetails`. Ver detalles operativos en [docs/MANUAL_SISTEMA.md](./MANUAL_SISTEMA.md) y [backend/README.md](../backend/README.md).
 
 ---
 
 ## 11. Matriz de Trazabilidad Actualizada
 
-> Ver el plan detallado de pruebas, comandos de ejecución y resultados verificados en [docs/PLAN_Y_MATRIZ_QA.md](./docs/PLAN_Y_MATRIZ_QA.md).
+> Ver el plan detallado de pruebas, comandos de ejecución y resultados verificados en [docs/PLAN_Y_MATRIZ_QA.md](./PLAN_Y_MATRIZ_QA.md).
 
 | Objetivo específico | RF / RNF | Épica / HU | CU | Estado actual | Prueba QA |
 | --- | --- | --- | --- | --- | --- |
@@ -523,10 +523,10 @@ erDiagram
 
 ## 13. Anexos y Entregables de Cierre
 
-- **13.1. Plan y matriz de casos de prueba (QA):** **Implementado y verificado** en [docs/PLAN_Y_MATRIZ_QA.md](./docs/PLAN_Y_MATRIZ_QA.md), respaldado por `dotnet test backend/ColombiaTravel.sln` (`7/7` pruebas xUnit: `CP-01`–`CP-07`) y `npm test` (`4/4` pruebas Vitest: `CP-08`–`CP-11`).
+- **13.1. Plan y matriz de casos de prueba (QA):** **Implementado y verificado** en [docs/PLAN_Y_MATRIZ_QA.md](./PLAN_Y_MATRIZ_QA.md), respaldado por `dotnet test backend/ColombiaTravel.sln` (`7/7` pruebas xUnit: `CP-01`–`CP-07`) y `npm test` (`4/4` pruebas Vitest: `CP-08`–`CP-11`).
 - **13.2. Manuales de instalación, sistema y usuario:** **Implementados** en:
-  - [README.md](./README.md) — Inicio rápido e índice general.
-  - [backend/README.md](./backend/README.md) — Manual técnico del backend (referenciado por `Program.cs`).
-  - [docs/MANUAL_SISTEMA.md](./docs/MANUAL_SISTEMA.md) — Manual técnico de arquitectura, flujos, despliegue y operación.
-  - [docs/MANUAL_USUARIO.md](./docs/MANUAL_USUARIO.md) — Manual práctico de usuario en lenguaje claro y sin tecnicismos.
-- **13.3. Guía de estilos UI/UX y sistema de diseño independiente:** **Implementada** en [docs/GUIA_ESTILOS_UI_UX.md](./docs/GUIA_ESTILOS_UI_UX.md) con todos los tokens de Modo Claro/Oscuro, paleta de acentos dinámicos, jerarquía tipográfica, patrones de componentes, ilustraciones estilo sello grabado y lineamientos de accesibilidad.
+  - [README.md](../README.md) — Inicio rápido e índice general.
+  - [backend/README.md](../backend/README.md) — Manual técnico del backend (referenciado por `Program.cs`).
+  - [docs/MANUAL_SISTEMA.md](./MANUAL_SISTEMA.md) — Manual técnico de arquitectura, flujos, despliegue y operación.
+  - [docs/MANUAL_USUARIO.md](./MANUAL_USUARIO.md) — Manual práctico de usuario en lenguaje claro y sin tecnicismos.
+- **13.3. Guía de estilos UI/UX y sistema de diseño independiente:** **Implementada** en [docs/GUIA_ESTILOS_UI_UX.md](./GUIA_ESTILOS_UI_UX.md) con todos los tokens de Modo Claro/Oscuro, paleta de acentos dinámicos, jerarquía tipográfica, patrones de componentes, ilustraciones estilo sello grabado y lineamientos de accesibilidad.

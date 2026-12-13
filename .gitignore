@@ -9,3 +9,5 @@ coverage/
 .vs/
 **/[Bb]in/
 **/[Oo]bj/
+backend/publish/
+*.pubxml.user

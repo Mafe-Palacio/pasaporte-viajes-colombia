@@ -1,0 +1,4 @@
+# Vercel despliega únicamente el frontend React/Vite; el backend .NET vive en MonsterASP.NET
+backend/
+docs/
+*.docx

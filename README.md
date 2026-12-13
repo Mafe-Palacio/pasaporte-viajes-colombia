@@ -72,10 +72,11 @@ pasaporte-viajes-colombia/
 │   ├── Dockerfile                   # Imagen multi-stage .NET 10 para producción
 │   └── README.md                    # Manual técnico detallado del backend
 ├── docs/
-│   ├── GUIA_ESTILOS_UI_UX.md        # Sistema de diseño, paleta, tipografía y componentes
-│   ├── MANUAL_SISTEMA.md            # Manual técnico de arquitectura, operación y despliegue
-│   ├── MANUAL_USUARIO.md            # Guía práctica para viajeros (sin tecnicismos)
-│   └── PLAN_Y_MATRIZ_QA.md          # Plan de pruebas, comandos QA y matriz de trazabilidad
+│   ├── DOCUMENTACION_PROYECTO.md    # Especificación SRS completa sincronizada con el código (+ .docx)
+│   ├── GUIA_ESTILOS_UI_UX.md        # Sistema de diseño, paleta, tipografía y componentes (+ .docx)
+│   ├── MANUAL_SISTEMA.md            # Manual técnico de arquitectura, operación y despliegue (+ .docx)
+│   ├── MANUAL_USUARIO.md            # Guía práctica para viajeros sin tecnicismos (+ .docx)
+│   └── PLAN_Y_MATRIZ_QA.md          # Plan de pruebas, comandos QA y matriz de trazabilidad (+ .docx)
 ├── public/                          # Íconos PWA y recursos estáticos
 ├── src/
 │   ├── components/                  # Vistas principales, mapas, pestañas de visita, temas y sellos
@@ -85,8 +86,8 @@ pasaporte-viajes-colombia/
 │   ├── services/                    # api.ts, tripSync.ts, offlineDrafts.ts, photoOptimizer.ts, weather.ts
 │   ├── tests/                       # Suite unitaria Vitest (CP-08 a CP-11)
 │   └── utils/                       # colorUtils.ts, visitPdfGenerator.ts, storyCardGenerator.ts, routing.ts
-├── DOCUMENTACION_PROYECTO.md        # Especificación SRS completa sincronizada con el código
 ├── package.json
+├── vercel.json                      # Rewrites SPA para despliegue del frontend en Vercel
 ├── vite.config.ts
 └── vitest.config.ts
 ```
@@ -165,7 +166,7 @@ Abre en el navegador: `http://localhost:3000` (o `http://127.0.0.1:3000`).
 
 | Documento | Propósito |
 | --- | --- |
-| [DOCUMENTACION_PROYECTO.md](./DOCUMENTACION_PROYECTO.md) | Especificación de Requerimientos (SRS), arquitectura real, MER completo, diccionario de datos, contratos REST y matriz de trazabilidad. |
+| [docs/DOCUMENTACION_PROYECTO.md](./docs/DOCUMENTACION_PROYECTO.md) | Especificación de Requerimientos (SRS), arquitectura real, MER completo, diccionario de datos, contratos REST y matriz de trazabilidad *(incluye versión `.docx` en `docs/`)*. |
 | [backend/README.md](./backend/README.md) | Manual técnico del backend `.NET 10`: secretos, variables de entorno, migraciones, S3, seguridad y Docker. |
 | [docs/MANUAL_SISTEMA.md](./docs/MANUAL_SISTEMA.md) | Manual técnico del sistema: flujos internos, sincronización offline, operación, despliegue y resolución de problemas. |
 | [docs/MANUAL_USUARIO.md](./docs/MANUAL_USUARIO.md) | Manual de usuario en lenguaje claro y cercano para explorar Colombia y llevar la bitácora sin tecnicismos. |

@@ -11,11 +11,16 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
 {
     private readonly ILogger<GlobalExceptionHandler> _logger;
     private readonly IHostEnvironment _env;
+    private readonly IConfiguration _config;
 
-    public GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IHostEnvironment env)
+    public GlobalExceptionHandler(
+        ILogger<GlobalExceptionHandler> logger,
+        IHostEnvironment env,
+        IConfiguration config)
     {
         _logger = logger;
         _env = env;
+        _config = config;
     }
 
     public async ValueTask<bool> TryHandleAsync(
@@ -47,8 +52,8 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Error interno del servidor",
-                _env.IsDevelopment()
-                    ? exception.Message
+                (_env.IsDevelopment() || _config.GetValue<bool>("Diagnostics:ExposeErrorDetails"))
+                    ? $"{exception.GetType().Name}: {exception.Message}"
                     : "Ocurrió un error inesperado procesando tu solicitud. Intenta nuevamente.")
         };
 

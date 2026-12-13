@@ -25,10 +25,33 @@ public class S3PhotoStorage : IPhotoStorage
 {
     private readonly StorageOptions _o;
     private readonly AmazonS3Client _s3;
+    private readonly ILogger<S3PhotoStorage> _logger;
 
-    public S3PhotoStorage(IOptions<StorageOptions> options)
+    private static string Clean(string? value) =>
+        (value ?? string.Empty).Trim().Trim('"', '\'');
+
+    public S3PhotoStorage(IOptions<StorageOptions> options, ILogger<S3PhotoStorage> logger)
     {
-        _o = options.Value;
+        _logger = logger;
+        var raw = options.Value;
+        var serviceUrl = Clean(raw.ServiceUrl);
+        if (!string.IsNullOrWhiteSpace(serviceUrl) &&
+            !serviceUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+            !serviceUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            serviceUrl = "https://" + serviceUrl;
+        }
+
+        _o = new StorageOptions
+        {
+            ServiceUrl = serviceUrl,
+            Region = string.IsNullOrWhiteSpace(Clean(raw.Region)) ? "us-east-2" : Clean(raw.Region),
+            Bucket = Clean(raw.Bucket),
+            AccessKey = Clean(raw.AccessKey),
+            SecretKey = Clean(raw.SecretKey),
+            UrlExpiryMinutes = raw.UrlExpiryMinutes > 0 ? raw.UrlExpiryMinutes : 60
+        };
+
         if (string.IsNullOrWhiteSpace(_o.Bucket) || string.IsNullOrWhiteSpace(_o.AccessKey) || string.IsNullOrWhiteSpace(_o.SecretKey))
             throw new InvalidOperationException("Faltan Storage:Bucket, Storage:AccessKey o Storage:SecretKey.");
 
@@ -60,14 +83,31 @@ public class S3PhotoStorage : IPhotoStorage
         return key;
     }
 
-    public string GetUrl(string key) =>
-        _s3.GetPreSignedURL(new GetPreSignedUrlRequest
+    public string GetUrl(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return string.Empty;
+        if (key.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
-            BucketName = _o.Bucket,
-            Key = key,
-            Verb = HttpVerb.GET,
-            Expires = DateTime.UtcNow.AddMinutes(_o.UrlExpiryMinutes)
-        });
+            return key;
+        }
+
+        try
+        {
+            return _s3.GetPreSignedURL(new GetPreSignedUrlRequest
+            {
+                BucketName = _o.Bucket,
+                Key = key,
+                Verb = HttpVerb.GET,
+                Expires = DateTime.UtcNow.AddMinutes(_o.UrlExpiryMinutes)
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error firmando URL S3 para la llave {Key} en bucket {Bucket}", key, _o.Bucket);
+            return string.Empty;
+        }
+    }
 
     public async Task<(Stream Content, string ContentType)?> OpenReadAsync(string key, CancellationToken ct = default)
     {

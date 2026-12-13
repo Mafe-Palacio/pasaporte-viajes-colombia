@@ -146,7 +146,7 @@ if (safeOrigins.Length == 0)
 {
     safeOrigins = builder.Environment.IsDevelopment()
         ? new[] { "http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173" }
-        : new[] { "https://mafe-palacio.github.io" };
+        : new[] { "https://pasaporte-viajes-colombia.vercel.app", "https://mafe-palacio.github.io" };
 }
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
@@ -218,7 +218,7 @@ app.UseSerilogRequestLogging(options =>
     };
 });
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();

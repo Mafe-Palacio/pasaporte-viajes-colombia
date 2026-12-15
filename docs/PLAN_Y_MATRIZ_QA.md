@@ -4,6 +4,7 @@ Documento oficial de aseguramiento de calidad (Secciones 10.3, 11 y 13.1 del SRS
 
 | Dato | Detalle |
 | --- | --- |
+| **Autora / Desarrolladora** | Maria Fernanda Palacio Agudelo |
 | **Versión QA** | 1.0 |
 | **Fecha de ejecución verificada** | 9 de diciembre de 2026 |
 | **Suite Backend** | xUnit (`2.9.3`) + `Microsoft.AspNetCore.Mvc.Testing` (`10.0.*`) + `EF Core InMemory` (`10.0.*`) |

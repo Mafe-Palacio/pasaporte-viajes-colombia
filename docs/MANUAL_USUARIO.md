@@ -1,5 +1,7 @@
 # Manual de Usuario — Pasaporte de Viajes Colombia
 
+> **Autora / Desarrolladora:** Maria Fernanda Palacio Agudelo
+
 ¡Bienvenido a **Pasaporte de Viajes Colombia**! Esta guía te explica de forma sencilla cómo usar tu bitácora digital para registrar tus recorridos por los **32 departamentos, Bogotá D.C. y los 1.122 municipios** de Colombia, llevar el control de tus gastos y guardar tus recuerdos fotográficos.
 
 ---

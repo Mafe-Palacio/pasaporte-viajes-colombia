@@ -4,6 +4,7 @@ Documento de arquitectura interna, operación, despliegue y mantenimiento para d
 
 | Dato | Detalle |
 | --- | --- |
+| **Autora / Desarrolladora** | Maria Fernanda Palacio Agudelo |
 | **Versión del manual** | 1.0 |
 | **Fecha** | 9 de diciembre de 2026 |
 | **Frontend** | React 19 · TypeScript 5.8 · Vite 6.2 · Tailwind CSS 4 · `vite-plugin-pwa` (Workbox) |

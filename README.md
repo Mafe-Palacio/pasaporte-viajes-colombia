@@ -1,5 +1,7 @@
 # Pasaporte de Viajes Colombia — Bitácora Territorial
 
+> **Desarrollado por:** Maria Fernanda Palacio Agudelo
+
 Aplicación web progresiva (**PWA**) de diario de viajes por los **32 departamentos + Bogotá D.C.** y los **1.122 municipios** de Colombia (catálogo oficial DIVIPOLA). Combina cartografía interactiva, registro multivisita, control financiero en pesos colombianos (COP), clima histórico automático, muro de recuerdos fotográficos, sellos de avance y exportación directa a **PDF**, **Postal 9:16 (PNG)** y **Excel (`.xlsx`)**.
 
 ---

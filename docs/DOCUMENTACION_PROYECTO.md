@@ -6,7 +6,7 @@ Especificación técnica y funcional 100 % sincronizada con el estado real del r
 
 | Dato | Detalle |
 | --- | --- |
-| **Autor original** | Wiver Geiverk Calderón Rueda |
+| **Autora / Desarrolladora** | Maria Fernanda Palacio Agudelo |
 | **Fecha de elaboración original** | 2 de diciembre de 2026 |
 | **Última auditoría y actualización** | 9 de diciembre de 2026 |
 | **Versión del documento** | **1.4** (cierre completo SRS, diagramas actualizados y paquete documental integral) |

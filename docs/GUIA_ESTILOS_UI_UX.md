@@ -4,6 +4,7 @@ Documento independiente del sistema de diseño (Sección 13.3 del SRS), sincroni
 
 | Dato | Detalle |
 | --- | --- |
+| **Autora / Desarrolladora** | Maria Fernanda Palacio Agudelo |
 | **Versión de la guía** | 1.0 |
 | **Fecha** | 9 de diciembre de 2026 |
 | **Dirección estética** | **Pasaporte Editorial de Viaje** (papel algodón beige/crema + tapa vinotinto oficial `#2D0C15` + filete dorado `#C5A059` + Modo Oscuro Atlas Nocturno) |

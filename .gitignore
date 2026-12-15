@@ -10,4 +10,6 @@ coverage/
 **/[Bb]in/
 **/[Oo]bj/
 backend/publish/
+backend/publish.zip
+public.zip
 *.pubxml.user
